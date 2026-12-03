@@ -34,7 +34,7 @@ func (o OptionalArgs) SetMaxOutputTokens(n int) error {
 func (o OptionalArgs) SetRepetitionPenalty(cfg *RepetitionPenaltyConfig) error {
 	return setOptionalConfig(o, "conversation_optional_args_set_repetition_penalty_config",
 		conversationOptionalArgsSetRepetitionPenaltyConfigFunc, cfg,
-		newRepetitionPenaltyHandle, func(h repetitionPenaltyConfigHandle) { h.delete() })
+		newRepetitionPenaltyHandle, repetitionPenaltyConfigHandle.delete)
 }
 
 // SetNoRepeatNgram configures per-turn n-gram repetition banning. Passing nil
@@ -42,7 +42,7 @@ func (o OptionalArgs) SetRepetitionPenalty(cfg *RepetitionPenaltyConfig) error {
 func (o OptionalArgs) SetNoRepeatNgram(cfg *NoRepeatNgramConfig) error {
 	return setOptionalConfig(o, "conversation_optional_args_set_no_repeat_ngram_config",
 		conversationOptionalArgsSetNoRepeatNgramConfigFunc, cfg,
-		newNoRepeatNgramHandle, func(h noRepeatNgramConfigHandle) { h.delete() })
+		newNoRepeatNgramHandle, noRepeatNgramConfigHandle.delete)
 }
 
 // SetSuppressTokens configures per-turn token ID suppression. Passing nil
@@ -50,7 +50,7 @@ func (o OptionalArgs) SetNoRepeatNgram(cfg *NoRepeatNgramConfig) error {
 func (o OptionalArgs) SetSuppressTokens(cfg *SuppressTokensConfig) error {
 	return setOptionalConfig(o, "conversation_optional_args_set_suppress_tokens_config",
 		conversationOptionalArgsSetSuppressTokensConfigFunc, cfg,
-		newSuppressTokensHandle, func(h suppressTokensConfigHandle) { h.delete() })
+		newSuppressTokensHandle, suppressTokensConfigHandle.delete)
 }
 
 // SetThinkingConfig configures per-turn thinking/reasoning behavior. Passing
@@ -58,7 +58,7 @@ func (o OptionalArgs) SetSuppressTokens(cfg *SuppressTokensConfig) error {
 func (o OptionalArgs) SetThinkingConfig(cfg *ThinkingConfig) error {
 	return setOptionalConfig(o, "conversation_optional_args_set_thinking_config",
 		conversationOptionalArgsSetThinkingConfigFunc, cfg,
-		newThinkingConfigHandle, func(h thinkingConfigHandle) { h.delete() })
+		newThinkingConfigHandle, thinkingConfigHandle.delete)
 }
 
 // SetConstraint sets a per-turn grammar constraint (regex or JSON schema).

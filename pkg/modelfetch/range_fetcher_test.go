@@ -190,4 +190,42 @@ func TestHTTPRangeFetcher_ErrorsAndEdgeCases(t *testing.T) {
 			t.Error("expected zero values from nil *RangeFetchError")
 		}
 	})
+
+	t.Run("mismatched_content_range_rejected", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Range", "bytes 0-3/100")
+			w.Header().Set("Content-Length", "4")
+			w.WriteHeader(http.StatusPartialContent)
+			_, _ = w.Write([]byte("abcd"))
+		}))
+		defer srv.Close()
+
+		f := NewHTTPRangeFetcher(srv.Client(), srv.URL+"/m.litertlm")
+		var buf bytes.Buffer
+		err := f.FetchRange(context.Background(), 10, 4, &buf)
+		var rfe *RangeFetchError
+		if !errors.As(err, &rfe) || !strings.Contains(rfe.Message, "Content-Range") {
+			t.Errorf("expected Content-Range mismatch *RangeFetchError, got %v", err)
+		}
+	})
+}
+
+func BenchmarkHTTPRangeFetch(b *testing.B) {
+	payload := bytes.Repeat([]byte("A"), 64*1024)
+	modTime := time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.ServeContent(w, r, "model.litertlm", modTime, bytes.NewReader(payload))
+	}))
+	defer srv.Close()
+
+	f := NewHTTPRangeFetcher(srv.Client(), srv.URL+"/model.litertlm")
+	ctx := context.Background()
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		if err := f.FetchRange(ctx, 0, 32*1024, io.Discard); err != nil {
+			b.Fatalf("FetchRange: %v", err)
+		}
+	}
 }

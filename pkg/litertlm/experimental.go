@@ -20,11 +20,9 @@ func (c *Client) SetMetalResidency(enable bool) error {
 	if c == nil {
 		return fmt.Errorf("litertlm: Client is nil")
 	}
-	engine, err := c.openEngine()
-	if err != nil {
-		return err
-	}
-	return engine.SetMetalResidency(enable)
+	return c.withEngine(func(engine Engine) error {
+		return engine.SetMetalResidency(enable)
+	})
 }
 
 // SetEnableDebugger toggles the AI Edge Debugger tracing backend for engines
@@ -35,9 +33,6 @@ func (c *Client) SetMetalResidency(enable bool) error {
 // under `<cache_dir>/litert_lm_debugger/<session_id>/` and must be removed by
 // the caller when no longer needed.
 func (s EngineSettings) SetEnableDebugger(enable bool) error {
-	if s == 0 {
-		return fmt.Errorf("litertlm: experimental_engine_settings_set_enable_debugger: invalid engine settings")
-	}
 	if err := requireAPIVersion(1, 1); err != nil {
 		return err
 	}
@@ -62,6 +57,9 @@ func (s Session) DebugInfo() (SessionDebugInfo, error) {
 	if s == 0 {
 		return 0, fmt.Errorf("litertlm: experimental_session_get_debug_info: invalid session")
 	}
+	if err := requireAPIVersion(1, 1); err != nil {
+		return 0, err
+	}
 	return callStatusHandle[SessionDebugInfo](experimentalSessionGetDebugInfoFunc,
 		"experimental_session_get_debug_info", unsafe.Pointer(&s))
 }
@@ -72,6 +70,9 @@ func (s Session) DebugInfo() (SessionDebugInfo, error) {
 func (c Conversation) SessionDebugInfo() (SessionDebugInfo, error) {
 	if c == 0 {
 		return 0, fmt.Errorf("litertlm: experimental_conversation_get_session_debug_info: invalid conversation")
+	}
+	if err := requireAPIVersion(1, 1); err != nil {
+		return 0, err
 	}
 	return callStatusHandle[SessionDebugInfo](experimentalConversationGetSessionDebugInfoFunc,
 		"experimental_conversation_get_session_debug_info", unsafe.Pointer(&c))
@@ -107,9 +108,10 @@ func (ch *Chat) DebugCaptureDir() (string, error) {
 	if ch == nil {
 		return "", fmt.Errorf("litertlm: Chat is nil")
 	}
-	conv, err := ch.openConv()
+	conv, release, err := ch.acquire()
 	if err != nil {
 		return "", err
 	}
+	defer release()
 	return conv.DebugCaptureDir()
 }

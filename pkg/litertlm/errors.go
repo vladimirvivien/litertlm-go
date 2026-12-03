@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"runtime"
 	"strconv"
+	"sync"
 	"unsafe"
 
 	"github.com/jupiterrider/ffi"
@@ -145,7 +146,7 @@ func (e *CError) Unwrap() []error {
 	if e == nil {
 		return nil
 	}
-	var errs []error
+	errs := make([]error, 0, 2)
 	if sentinel := e.Code.Err(); sentinel != nil {
 		errs = append(errs, sentinel)
 	}
@@ -208,40 +209,48 @@ func requireAPIVersion(minMajor, minMinor int) error {
 }
 
 func queryAPIVersion() (int, int, int, error) {
-	fun, err := prepSymbol(
-		"litert_lm_get_api_version",
-		&ffi.TypeSint32,
-		&ffi.TypePointer,
-		&ffi.TypePointer,
-		&ffi.TypePointer,
-	)
+	fun, err := prepSymbol("litert_lm_get_api_version", &ffi.TypeSint32, argsPtrPtrPtr...)
 	if err != nil {
 		return 0, 0, 0, fmt.Errorf("litertlm: loaded library does not export litert_lm_get_api_version (libraries older than LiteRT-LM v0.19.0 / C API 1.0.0 are unsupported): %w", err)
 	}
-	lf := &lazyFun{
-		name: "litert_lm_get_api_version",
-		ret:  &ffi.TypeSint32,
-		args: []*ffi.Type{&ffi.TypePointer, &ffi.TypePointer, &ffi.TypePointer},
-		fun:  fun,
-	}
-	lf.once.Do(func() {})
 
-	var maj, minorVer, pat int32
-	majPtr, minorPtr, patPtr := &maj, &minorVer, &pat
-	if err = callStatus(lf, "get_api_version",
-		unsafe.Pointer(&majPtr),
-		unsafe.Pointer(&minorPtr),
-		unsafe.Pointer(&patPtr),
-	); err != nil {
-		runtime.KeepAlive(majPtr)
-		runtime.KeepAlive(minorPtr)
-		runtime.KeepAlive(patPtr)
-		return 0, 0, 0, err
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	var box struct {
+		maj, minorVer, pat     int32
+		majPtr, minorPtr, patP *int32
 	}
-	runtime.KeepAlive(majPtr)
-	runtime.KeepAlive(minorPtr)
-	runtime.KeepAlive(patPtr)
-	return int(maj), int(minorVer), int(pat), nil
+	box.majPtr = &box.maj
+	box.minorPtr = &box.minorVer
+	box.patP = &box.pat
+
+	var wide ffi.Arg
+	ffi.Call(fun.Cif, fun.Addr, unsafe.Pointer(&wide),
+		unsafe.Pointer(&box.majPtr),
+		unsafe.Pointer(&box.minorPtr),
+		unsafe.Pointer(&box.patP),
+	)
+	runtime.KeepAlive(&box)
+
+	if code := StatusCode(int32(wide)); code != StatusOk {
+		// Resolve error reporter transiently so a failing library does not latch
+		// global getLastErrorMessageFunc.once before Load retries another library.
+		var msg string
+		if errFun, symErr := prepSymbol("litert_lm_get_last_error_message", &ffi.TypePointer); symErr == nil {
+			var errPtr *byte
+			ffi.Call(errFun.Cif, errFun.Addr, unsafe.Pointer(&errPtr))
+			if errPtr != nil {
+				msg = cstr.BytePtrToString(errPtr)
+			}
+		}
+		return 0, 0, 0, &CError{
+			Op:      "get_api_version",
+			Code:    code,
+			Message: msg,
+		}
+	}
+	return int(box.maj), int(box.minorVer), int(box.pat), nil
 }
 
 // readLastErrorLocked reads the thread-local error message recorded by the
@@ -254,30 +263,44 @@ var readLastErrorLocked = func() string {
 	return cstr.BytePtrToString(ptr)
 }
 
+type ffiCallFrame struct {
+	wide ffi.Arg
+	args [8]unsafe.Pointer
+}
+
+var ffiCallFramePool = sync.Pool{
+	New: func() any { return new(ffiCallFrame) },
+}
+
 func callStatusArgs(f *lazyFun, op string, args []unsafe.Pointer, out unsafe.Pointer) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
-	total := len(args)
-	if out != nil {
-		total++
-	}
-	var stack [8]any
-	var anyArgs []any
-	if total <= len(stack) {
-		anyArgs = stack[:total]
+	frame := ffiCallFramePool.Get().(*ffiCallFrame)
+	var err error
+	var clearedLen int
+	if out == nil {
+		err = f.callInt32Into(&frame.wide, args)
+		runtime.KeepAlive(args)
+	} else if total := len(args) + 1; total <= len(frame.args) {
+		copy(frame.args[:len(args)], args)
+		frame.args[len(args)] = out
+		clearedLen = total
+		err = f.callInt32Into(&frame.wide, frame.args[:total])
 	} else {
-		anyArgs = make([]any, total)
+		all := make([]unsafe.Pointer, total)
+		copy(all, args)
+		all[len(args)] = out
+		err = f.callInt32Into(&frame.wide, all)
+		runtime.KeepAlive(all)
 	}
-	for i, a := range args {
-		anyArgs[i] = a
+	status := int32(frame.wide)
+	if clearedLen > 0 {
+		clear(frame.args[:clearedLen])
 	}
-	if out != nil {
-		anyArgs[len(args)] = out
-	}
+	ffiCallFramePool.Put(frame)
 
-	var status int32
-	if err := f.callErr(unsafe.Pointer(&status), anyArgs...); err != nil {
+	if err != nil {
 		return err
 	}
 	code := StatusCode(status)
@@ -306,15 +329,18 @@ func callStatusHandle[H cHandle](f *lazyFun, op string, args ...unsafe.Pointer) 
 
 // callStatusScalar invokes a C API getter whose trailing out-parameter is `T*`.
 func callStatusScalar[T any](f *lazyFun, op string, args ...unsafe.Pointer) (T, error) {
-	var v T
-	outPtr := &v
-	err := callStatusArgs(f, op, args, unsafe.Pointer(&outPtr))
-	runtime.KeepAlive(outPtr)
+	var box struct {
+		v   T
+		ptr *T
+	}
+	box.ptr = &box.v
+	err := callStatusArgs(f, op, args, unsafe.Pointer(&box.ptr))
+	runtime.KeepAlive(&box)
 	if err != nil {
 		var zero T
 		return zero, err
 	}
-	return v, nil
+	return box.v, nil
 }
 
 // callStatusBool invokes a C API predicate whose trailing out-parameter is `bool*`.

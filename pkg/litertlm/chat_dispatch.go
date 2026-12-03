@@ -142,7 +142,7 @@ func (ch *Chat) send(ctx context.Context, transport chatTransport, msgJSON strin
 		if hop >= maxHops {
 			return nil, &ToolHopsError{LastReply: reply, Hops: maxHops}
 		}
-		results, err := ch.invokeAll(ctx, reply.ToolCalls(), cfg.maxConcurrentTools)
+		results, err := ch.invokeAll(ctx, reply.toolCalls, cfg.maxConcurrentTools)
 		if err != nil {
 			return nil, err
 		}
@@ -159,8 +159,10 @@ func sendOne(ctx context.Context, transport chatTransport, msgJSON string, opts 
 
 	raw, err := transport.SendMessage(msgJSON, "", opts)
 	if err != nil {
-		if cerr := ctx.Err(); cerr != nil {
-			return nil, cerr
+		if ctx != nil {
+			if cerr := ctx.Err(); cerr != nil {
+				return nil, cerr
+			}
 		}
 		return nil, fmt.Errorf("litertlm: send: %w", err)
 	}
@@ -168,10 +170,10 @@ func sendOne(ctx context.Context, transport chatTransport, msgJSON string, opts 
 }
 
 func (ch *Chat) allCallsDispatchable(reply *Reply) bool {
-	if len(ch.tools) == 0 {
+	if len(ch.tools) == 0 || reply == nil {
 		return false
 	}
-	for _, call := range reply.ToolCalls() {
+	for _, call := range reply.toolCalls {
 		def, ok := ch.tools[call.Function.Name]
 		if !ok {
 			return false

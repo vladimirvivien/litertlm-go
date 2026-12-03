@@ -26,45 +26,50 @@ func (r Responses) Text(i int) string {
 	return s
 }
 
+func (r Responses) hasIndexed(i int, hasFn *lazyFun, hasOp string) (uint64, bool) {
+	if r == 0 || i < 0 {
+		return 0, false
+	}
+	idx := uint64(i)
+	has, err := callStatusBool(hasFn, hasOp, unsafe.Pointer(&r), unsafe.Pointer(&idx))
+	if err != nil || !has {
+		return 0, false
+	}
+	return idx, true
+}
+
+func getIndexedOptionalScalar[T any](r Responses, i int, hasFn *lazyFun, hasOp string, getFn *lazyFun, getOp string) (T, bool) {
+	var zero T
+	idx, ok := r.hasIndexed(i, hasFn, hasOp)
+	if !ok {
+		return zero, false
+	}
+	v, err := callStatusScalar[T](getFn, getOp, unsafe.Pointer(&r), unsafe.Pointer(&idx))
+	if err != nil {
+		return zero, false
+	}
+	return v, true
+}
+
 // Score returns the candidate's score at index i. ok mirrors the C
 // `has_score_at` predicate, which returns true whenever a score slot
 // exists for the index — *not* whether a meaningful score was computed.
 // Only ScoreTexts populates real values; GenerateContent / RunDecode
 // candidates report (0, true) as a placeholder.
 func (r Responses) Score(i int) (float32, bool) {
-	if r == 0 || i < 0 {
-		return 0, false
-	}
-	idx := uint64(i)
-	has, err := callStatusBool(responsesHasScoreAtFunc, "responses_has_score_at",
-		unsafe.Pointer(&r), unsafe.Pointer(&idx))
-	if err != nil || !has {
-		return 0, false
-	}
-	v, err := callStatusScalar[float32](responsesGetScoreAtFunc, "responses_get_score_at",
-		unsafe.Pointer(&r), unsafe.Pointer(&idx))
-	if err != nil {
-		return 0, false
-	}
-	return v, true
+	return getIndexedOptionalScalar[float32](r, i,
+		responsesHasScoreAtFunc, "responses_has_score_at",
+		responsesGetScoreAtFunc, "responses_get_score_at")
 }
 
 // TokenLength returns the candidate's tokenized length at index i. ok
 // is false when no length was stored — most often when ScoreTexts was
 // called with storeTokenLengths=false.
 func (r Responses) TokenLength(i int) (int, bool) {
-	if r == 0 || i < 0 {
-		return 0, false
-	}
-	idx := uint64(i)
-	has, err := callStatusBool(responsesHasTokenLengthAtFunc, "responses_has_token_length_at",
-		unsafe.Pointer(&r), unsafe.Pointer(&idx))
-	if err != nil || !has {
-		return 0, false
-	}
-	n, err := callStatusScalar[uint64](responsesGetTokenLengthAtFunc, "responses_get_token_length_at",
-		unsafe.Pointer(&r), unsafe.Pointer(&idx))
-	if err != nil {
+	n, ok := getIndexedOptionalScalar[uint64](r, i,
+		responsesHasTokenLengthAtFunc, "responses_has_token_length_at",
+		responsesGetTokenLengthAtFunc, "responses_get_token_length_at")
+	if !ok {
 		return 0, false
 	}
 	return int(n), true
@@ -75,13 +80,8 @@ func (r Responses) TokenLength(i int) (int, bool) {
 // The returned slice is copied into Go memory and is safe to retain
 // after the underlying Responses handle is deleted.
 func (r Responses) TokenScores(i int) ([]float32, bool) {
-	if r == 0 || i < 0 {
-		return nil, false
-	}
-	idx := uint64(i)
-	has, err := callStatusBool(responsesHasTokenScoresAtFunc, "responses_has_token_scores_at",
-		unsafe.Pointer(&r), unsafe.Pointer(&idx))
-	if err != nil || !has {
+	idx, ok := r.hasIndexed(i, responsesHasTokenScoresAtFunc, "responses_has_token_scores_at")
+	if !ok {
 		return nil, false
 	}
 	n, err := callStatusScalar[uint64](responsesGetNumTokenScoresAtFunc, "responses_get_num_token_scores_at",

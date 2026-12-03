@@ -112,6 +112,51 @@ func setOptionalConfig[H cHandle, C any](
 	)
 }
 
+// handlePtrs converts a slice of handle values into raw pointer words for C arrays.
+// Note: prefer unsafe.Pointer(&inputs[0]) directly where InputData layout matches uintptr.
+var _ [unsafe.Sizeof(InputData(0)) - unsafe.Sizeof(uintptr(0))]byte
+
+func bytePtrOrNil(s string) (*byte, error) {
+	if s == "" {
+		return nil, nil
+	}
+	return cstr.BytePtrFromString(s)
+}
+
+func marshalBackendPtrs(backend string, vision, audio *string) (backendPtr, visionPtr, audioPtr *byte, err error) {
+	backendPtr, err = cstr.BytePtrFromString(backend)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if vision != nil {
+		visionPtr, err = cstr.BytePtrFromString(*vision)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	if audio != nil {
+		audioPtr, err = cstr.BytePtrFromString(*audio)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	return backendPtr, visionPtr, audioPtr, nil
+}
+
+func setHandleInt32s[H cHandle](h H, handleName string, f *lazyFun, op string, vals []int32) error {
+	if h == 0 {
+		return fmt.Errorf("litertlm: %s: invalid %s", op, handleName)
+	}
+	if len(vals) == 0 {
+		return nil
+	}
+	arrPtr := unsafe.Pointer(&vals[0])
+	n := uint64(len(vals))
+	err := callStatus(f, op, unsafe.Pointer(&h), unsafe.Pointer(&arrPtr), unsafe.Pointer(&n))
+	runtime.KeepAlive(vals)
+	return err
+}
+
 func setHandleInt32Slice[H cHandle](h H, handleName string, f *lazyFun, op string, vals []int) error {
 	if h == 0 {
 		return fmt.Errorf("litertlm: %s: invalid %s", op, handleName)
@@ -217,12 +262,4 @@ func copyCSlice[T any](ptr *T, n uint64) []T {
 	out := make([]T, n)
 	copy(out, unsafe.Slice(ptr, n))
 	return out
-}
-
-func handlePtrs[H cHandle](handles []H) []uintptr {
-	ptrs := make([]uintptr, len(handles))
-	for i, h := range handles {
-		ptrs[i] = uintptr(h)
-	}
-	return ptrs
 }

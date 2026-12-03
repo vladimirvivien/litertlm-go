@@ -4,7 +4,7 @@
 
 ---
 
-## 1. Verified Model Architectures (LiteRT-LM v0.19.1)
+## 1. Verified Model Architectures (LiteRT-LM v0.19.1 / v0.20.0)
 
 The test battery ([`pkg/litertlm/model_matrix_test.go`](https://github.com/vladimirvivien/litertlm-go/blob/main/pkg/litertlm/model_matrix_test.go)) validates chat generation, tokenization round-trips, and streaming coherence across both CPU and GPU backends.
 
@@ -117,7 +117,10 @@ Leave `Lenience` at `0` for lossless acceptance; nonzero `Lenience` values in `(
 On supported CPU targets, enable YNNPACK delegation with `WithYNNPACK(true)` (or `WithBackend("ynnpack")`). For models supporting sliding-window/local-attention ringbuffers, pass `WithRingbuffersLocalAttention(true)` to store local attention KV state in ringbuffers.
 
 ### Capability Inspection (`InspectModel`)
-Query model support flags (`SupportsSpeculativeDecoding`, `SupportsThinking`, `SupportsFunctionCalling`, supported modalities, and default sampler fields) directly from `.litertlm` metadata with `litertlm.InspectModel(path)` before initializing an engine. See [`examples/capabilities/`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/capabilities).
+Query model support flags (`SupportsSpeculativeDecoding`, `SupportsThinking`, `SupportsFunctionCalling`, supported modalities, and default sampler fields) directly from `.litertlm` metadata with `litertlm.InspectModel(path)` before initializing an engine. On `v0.20.0+`, `MaxContextTokens` reflects the LLM metadata default (or `4096`, capped by static graphs) and `IsDynamicContext` is derived directly from the model graph. See [`examples/capabilities/`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/capabilities).
+
+### NPU Executor Metadata (`v0.20.0+`)
+Starting with LiteRT-LM `v0.20.0`, unset NPU execution flags resolve from `.litertlm` `LlmNpuExecutorMetadata`, and handwritten NPU components default to disabled unless enabled in bundle metadata or runtime flags.
 
 ### GPU Buffer Sizing & Allocations
 On GPU backends using WebGPU / Direct3D 12, individual buffer allocations are subject to driver and API limits (typically ~2 GB per single buffer allocation). 

@@ -28,6 +28,9 @@ func TestLibraryFilename(t *testing.T) {
 	if got != want {
 		t.Fatalf("LibraryFilename(%q) = %q, want %q", runtime.GOOS, got, want)
 	}
+	if gotAndroid := libraryFilenameForOS("android", dir, "litert-lm", ""); gotAndroid != filepath.Join(dir, "liblitert-lm.so") {
+		t.Fatalf("libraryFilenameForOS(android) = %q, want liblitert-lm.so", gotAndroid)
+	}
 }
 
 func TestAuxLibraryFilename(t *testing.T) {

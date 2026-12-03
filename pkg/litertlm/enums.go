@@ -14,6 +14,25 @@ const (
 	InputAudioEnd InputDataType = 4
 )
 
+// String returns the human-readable name of the input data type. Unknown values
+// render as "InputDataType(<n>)".
+func (d InputDataType) String() string {
+	switch d {
+	case InputText:
+		return "Text"
+	case InputImage:
+		return "Image"
+	case InputImageEnd:
+		return "ImageEnd"
+	case InputAudio:
+		return "Audio"
+	case InputAudioEnd:
+		return "AudioEnd"
+	default:
+		return "InputDataType(" + strconv.Itoa(int(d)) + ")"
+	}
+}
+
 // SamplerType mirrors the `Type` enum for LiteRtLmSamplerParams in c/engine.h.
 type SamplerType int32
 
@@ -23,6 +42,23 @@ const (
 	SamplerTopP            SamplerType = 2
 	SamplerGreedy          SamplerType = 3
 )
+
+// String returns the human-readable name of the sampler type. Unknown values
+// render as "SamplerType(<n>)".
+func (s SamplerType) String() string {
+	switch s {
+	case SamplerTypeUnspecified:
+		return "Unspecified"
+	case SamplerTopK:
+		return "TopK"
+	case SamplerTopP:
+		return "TopP"
+	case SamplerGreedy:
+		return "Greedy"
+	default:
+		return "SamplerType(" + strconv.Itoa(int(s)) + ")"
+	}
+}
 
 // LogLevel is the severity floor used by SetMinLogLevel, mirroring
 // the levels documented in c/engine.h next to litert_lm_set_min_log_level.
@@ -155,13 +191,6 @@ func (c ConstraintProviderType) String() string {
 	}
 }
 
-func enumString[T ~int32](v T, typeName string, names map[T]string) string {
-	if name, ok := names[v]; ok {
-		return name
-	}
-	return typeName + "(" + strconv.Itoa(int(v)) + ")"
-}
-
 // ModelType mirrors `LiteRtLmModelType` in c/model_info.h.
 type ModelType int32
 
@@ -171,14 +200,19 @@ const (
 	ModelTypeEmbedding ModelType = 2
 )
 
-var modelTypeNames = map[ModelType]string{
-	ModelTypeUnknown:   "Unknown",
-	ModelTypeLLM:       "LLM",
-	ModelTypeEmbedding: "Embedding",
-}
-
 // String returns the human-readable name of the model type.
-func (m ModelType) String() string { return enumString(m, "ModelType", modelTypeNames) }
+func (m ModelType) String() string {
+	switch m {
+	case ModelTypeUnknown:
+		return "Unknown"
+	case ModelTypeLLM:
+		return "LLM"
+	case ModelTypeEmbedding:
+		return "Embedding"
+	default:
+		return "ModelType(" + strconv.Itoa(int(m)) + ")"
+	}
+}
 
 // BackendType mirrors `LiteRtLmBackendType` in c/model_info.h.
 type BackendType int32
@@ -189,14 +223,19 @@ const (
 	BackendTypeNPU BackendType = 3
 )
 
-var backendTypeNames = map[BackendType]string{
-	BackendTypeCPU: "CPU",
-	BackendTypeGPU: "GPU",
-	BackendTypeNPU: "NPU",
-}
-
 // String returns the human-readable name of the hardware backend type.
-func (b BackendType) String() string { return enumString(b, "BackendType", backendTypeNames) }
+func (b BackendType) String() string {
+	switch b {
+	case BackendTypeCPU:
+		return "CPU"
+	case BackendTypeGPU:
+		return "GPU"
+	case BackendTypeNPU:
+		return "NPU"
+	default:
+		return "BackendType(" + strconv.Itoa(int(b)) + ")"
+	}
+}
 
 // NPUBrand mirrors `LiteRtLmNpuBrand` in c/model_info.h.
 type NPUBrand int32
@@ -210,17 +249,25 @@ const (
 	NPUBrandSamsung      NPUBrand = 5
 )
 
-var npuBrandNames = map[NPUBrand]string{
-	NPUBrandUnknown:      "Unknown",
-	NPUBrandQualcomm:     "Qualcomm",
-	NPUBrandGoogleTensor: "GoogleTensor",
-	NPUBrandMediaTek:     "MediaTek",
-	NPUBrandIntel:        "Intel",
-	NPUBrandSamsung:      "Samsung",
-}
-
 // String returns the human-readable name of the NPU vendor brand.
-func (n NPUBrand) String() string { return enumString(n, "NPUBrand", npuBrandNames) }
+func (n NPUBrand) String() string {
+	switch n {
+	case NPUBrandUnknown:
+		return "Unknown"
+	case NPUBrandQualcomm:
+		return "Qualcomm"
+	case NPUBrandGoogleTensor:
+		return "GoogleTensor"
+	case NPUBrandMediaTek:
+		return "MediaTek"
+	case NPUBrandIntel:
+		return "Intel"
+	case NPUBrandSamsung:
+		return "Samsung"
+	default:
+		return "NPUBrand(" + strconv.Itoa(int(n)) + ")"
+	}
+}
 
 // OverflowStrategy mirrors `LiteRtLmInputOverflowStrategy` in c/embedding_engine.h.
 type OverflowStrategy int32
@@ -231,13 +278,16 @@ const (
 	OverflowError           OverflowStrategy = 2
 )
 
-var overflowStrategyNames = map[OverflowStrategy]string{
-	OverflowChunkAndAverage: "ChunkAndAverage",
-	OverflowTruncate:        "Truncate",
-	OverflowError:           "Error",
-}
-
 // String returns the human-readable name of the input overflow strategy.
 func (o OverflowStrategy) String() string {
-	return enumString(o, "OverflowStrategy", overflowStrategyNames)
+	switch o {
+	case OverflowChunkAndAverage:
+		return "ChunkAndAverage"
+	case OverflowTruncate:
+		return "Truncate"
+	case OverflowError:
+		return "Error"
+	default:
+		return "OverflowStrategy(" + strconv.Itoa(int(o)) + ")"
+	}
 }

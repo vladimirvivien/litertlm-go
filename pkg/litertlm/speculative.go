@@ -1,7 +1,5 @@
 package litertlm
 
-import "math"
-
 // SpeculativeDecodingConfig configures multi-token speculative decoding on an
 // engine or session. Zero Lenience uses the lossless runtime default; values in
 // (0, 1] relax draft acceptance in exchange for speed and require a runtime
@@ -18,27 +16,31 @@ func (h speculativeDecodingConfigHandle) delete() {
 }
 
 func needsLenienceCall(lenience float32) bool {
-	return lenience != 0 || math.IsNaN(float64(lenience))
+	return lenience != 0
 }
 
-func newSpeculativeDecodingConfigHandle(cfg SpeculativeDecodingConfig) (speculativeDecodingConfigHandle, error) {
-	h, err := callStatusHandle[speculativeDecodingConfigHandle](
+func newSpeculativeDecodingConfigHandle(cfg SpeculativeDecodingConfig) (h speculativeDecodingConfigHandle, err error) {
+	h, err = callStatusHandle[speculativeDecodingConfigHandle](
 		speculativeDecodingConfigCreateFunc,
 		"speculative_decoding_config_create",
 	)
 	if err != nil {
 		return 0, err
 	}
+	defer func() {
+		if err != nil {
+			h.delete()
+			h = 0
+		}
+	}()
 	if err = setHandleScalar(h, "speculative decoding config", speculativeDecodingConfigSetModeFunc,
 		"speculative_decoding_config_set_mode", int32(cfg.Mode)); err != nil {
-		h.delete()
-		return 0, err
+		return
 	}
 	if needsLenienceCall(cfg.Lenience) {
 		if err = setHandleScalar(h, "speculative decoding config", speculativeDecodingConfigSetLenienceFunc,
 			"speculative_decoding_config_set_lenience", cfg.Lenience); err != nil {
-			h.delete()
-			return 0, err
+			return
 		}
 	}
 	return h, nil
@@ -59,7 +61,7 @@ func setSpeculativeDecodingConfig[H cHandle](
 		func() (speculativeDecodingConfigHandle, error) {
 			return newSpeculativeDecodingConfigHandle(cfg)
 		},
-		func(ch speculativeDecodingConfigHandle) { ch.delete() },
+		speculativeDecodingConfigHandle.delete,
 		func(ch speculativeDecodingConfigHandle) error {
 			return setHandleConfig(h, handleName, f, op, ch)
 		},

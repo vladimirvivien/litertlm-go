@@ -1,14 +1,13 @@
 package modelfetch
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"math"
 	"net/http"
-	"os"
+	"sync"
 )
 
 // RangeFetchError reports a non-success HTTP response returned while fetching a
@@ -38,10 +37,25 @@ func (e *RangeFetchError) HTTPStatusCode() int {
 	return e.StatusCode
 }
 
+var rangeCopyBufPool = sync.Pool{
+	New: func() any {
+		b := make([]byte, 64*1024)
+		return &b
+	},
+}
+
 // HTTPRangeFetcher fetches exact HTTP byte ranges for differential model sync.
 type HTTPRangeFetcher struct {
 	modelIDOrURL string
 	cfg          config
+	client       *http.Client
+
+	urlOnce     sync.Once
+	resolvedURL string
+	resolveErr  error
+
+	authOnce  sync.Once
+	authToken string
 }
 
 // NewHTTPRangeFetcher returns an HTTPRangeFetcher configured with client (or the
@@ -59,6 +73,7 @@ func NewHTTPRangeFetcher(client *http.Client, modelIDOrURL string, opts ...Optio
 	return &HTTPRangeFetcher{
 		modelIDOrURL: modelIDOrURL,
 		cfg:          c,
+		client:       effectiveHTTPClient(c.httpClient, c.timeout),
 	}
 }
 
@@ -67,11 +82,22 @@ func (f *HTTPRangeFetcher) TargetURL() (string, error) {
 	if f == nil {
 		return "", fmt.Errorf("modelfetch: HTTPRangeFetcher is nil")
 	}
-	target, err := ResolveModelIdentifierWithVariant(f.modelIDOrURL, f.cfg.variant)
-	if err != nil {
-		return "", err
-	}
-	return target.URL, nil
+	f.urlOnce.Do(func() {
+		target, err := ResolveModelIdentifierWithVariant(f.modelIDOrURL, f.cfg.variant)
+		if err != nil {
+			f.resolveErr = err
+			return
+		}
+		f.resolvedURL = target.URL
+	})
+	return f.resolvedURL, f.resolveErr
+}
+
+func (f *HTTPRangeFetcher) bearerToken() string {
+	f.authOnce.Do(func() {
+		f.authToken = resolveAuthToken(f.cfg.authToken)
+	})
+	return f.authToken
 }
 
 // FetchRange downloads the byte range [offset, offset+length) and streams it to w.
@@ -107,24 +133,13 @@ func (f *HTTPRangeFetcher) FetchRange(ctx context.Context, offset, length uint64
 	if err != nil {
 		return fmt.Errorf("modelfetch: create range request: %w", err)
 	}
-	authToken := cmp.Or(f.cfg.authToken, os.Getenv("HF_TOKEN"), os.Getenv("HUGGING_FACE_HUB_TOKEN"))
-	if authToken != "" {
+	if authToken := f.bearerToken(); authToken != "" {
 		req.Header.Set("Authorization", "Bearer "+authToken)
 	}
 	end := offset + length - 1
 	req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", offset, end))
 
-	client := cmp.Or(f.cfg.httpClient, defaultHTTPClient)
-	if f.cfg.timeout > 0 {
-		client = &http.Client{
-			Timeout:       f.cfg.timeout,
-			Transport:     client.Transport,
-			CheckRedirect: client.CheckRedirect,
-			Jar:           client.Jar,
-		}
-	}
-
-	resp, err := client.Do(req)
+	resp, err := f.client.Do(req)
 	if err != nil {
 		return fmt.Errorf("modelfetch: range request failed: %w", err)
 	}
@@ -136,6 +151,23 @@ func (f *HTTPRangeFetcher) FetchRange(ctx context.Context, offset, length uint64
 
 	switch resp.StatusCode {
 	case http.StatusPartialContent:
+		if cr := resp.Header.Get("Content-Range"); cr != "" {
+			start, crEnd, ok := parseContentRange(cr)
+			if !ok || start != offset || crEnd != end {
+				return &RangeFetchError{
+					StatusCode: resp.StatusCode,
+					URL:        targetURL,
+					Message:    fmt.Sprintf("mismatched Content-Range %q (want %d-%d)", cr, offset, end),
+				}
+			}
+		}
+		if resp.ContentLength > int64(length) {
+			return &RangeFetchError{
+				StatusCode: resp.StatusCode,
+				URL:        targetURL,
+				Message:    "server returned more bytes than requested range",
+			}
+		}
 		return copyExactRange(w, resp.Body, int64(length))
 
 	case http.StatusOK:
@@ -151,13 +183,16 @@ func (f *HTTPRangeFetcher) FetchRange(ctx context.Context, offset, length uint64
 			return err
 		}
 		var trailing [1]byte
-		n, _ := resp.Body.Read(trailing[:])
+		n, readErr := resp.Body.Read(trailing[:])
 		if n > 0 {
 			return &RangeFetchError{
 				StatusCode: resp.StatusCode,
 				URL:        targetURL,
 				Message:    "server returned more bytes than requested range",
 			}
+		}
+		if readErr != nil && !errors.Is(readErr, io.EOF) {
+			return fmt.Errorf("modelfetch: verify range EOF: %w", readErr)
 		}
 		return nil
 
@@ -171,12 +206,15 @@ func (f *HTTPRangeFetcher) FetchRange(ctx context.Context, offset, length uint64
 }
 
 func copyExactRange(w io.Writer, r io.Reader, n int64) error {
-	written, err := io.CopyN(w, r, n)
+	bp := rangeCopyBufPool.Get().(*[]byte)
+	defer rangeCopyBufPool.Put(bp)
+
+	written, err := io.CopyBuffer(w, io.LimitReader(r, n), *bp)
 	if err != nil {
-		if errors.Is(err, io.EOF) && written < n {
-			return fmt.Errorf("modelfetch: short range body (%d/%d bytes): %w", written, n, io.ErrUnexpectedEOF)
-		}
 		return fmt.Errorf("modelfetch: copy range body: %w", err)
+	}
+	if written < n {
+		return fmt.Errorf("modelfetch: short range body (%d/%d bytes): %w", written, n, io.ErrUnexpectedEOF)
 	}
 	return nil
 }

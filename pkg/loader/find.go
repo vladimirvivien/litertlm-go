@@ -29,7 +29,7 @@ func Find(libName string, candidates []string) (string, error) {
 		}
 		expanded := expandUser(dir)
 		full := LibraryFilename(expanded, libName)
-		if _, err := os.Stat(full); err == nil {
+		if info, err := os.Stat(full); err == nil && !info.IsDir() {
 			return expanded, nil
 		}
 		tried = append(tried, full)
@@ -57,7 +57,7 @@ func DefaultPaths() []string {
 		}
 		return paths
 	default:
-		paths := []string{}
+		var paths []string
 		if v := os.Getenv("XDG_DATA_HOME"); v != "" {
 			paths = append(paths, filepath.Join(v, "litertlm", "lib"))
 		}
@@ -77,16 +77,24 @@ func DefaultPaths() []string {
 	}
 }
 
-// expandUser expands a leading "~/" to the current user's home
-// directory. Returns the input unchanged when expansion is not
-// possible.
+// expandUser expands a leading "~", "~/", or "~\" to the current user's home
+// directory. Returns the input unchanged when expansion is not possible.
 func expandUser(p string) string {
-	if !strings.HasPrefix(p, "~/") {
+	var rest string
+	switch {
+	case p == "~":
+		rest = ""
+	case strings.HasPrefix(p, "~/"), strings.HasPrefix(p, `~\`):
+		rest = p[2:]
+	default:
 		return p
 	}
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {
 		return p
 	}
-	return filepath.Join(home, p[2:])
+	if rest == "" {
+		return home
+	}
+	return filepath.Join(home, rest)
 }

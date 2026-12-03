@@ -97,8 +97,7 @@ func (s Session) GenerateContent(inputs []InputData) (Responses, error) {
 		return 0, fmt.Errorf("litertlm: generate_content: no inputs")
 	}
 
-	ptrs := handlePtrs(inputs)
-	inputsPtr := unsafe.Pointer(&ptrs[0])
+	inputsPtr := unsafe.Pointer(&inputs[0])
 	n := uint64(len(inputs))
 
 	r, err := callStatusHandle[Responses](sessionGenerateContentFunc, "session_generate_content",
@@ -106,7 +105,7 @@ func (s Session) GenerateContent(inputs []InputData) (Responses, error) {
 		unsafe.Pointer(&inputsPtr),
 		unsafe.Pointer(&n),
 	)
-	runtime.KeepAlive(ptrs)
+	runtime.KeepAlive(inputs)
 	return r, err
 }
 
@@ -142,8 +141,7 @@ func (s Session) RunPrefill(inputs []InputData) error {
 		return fmt.Errorf("litertlm: session_run_prefill: no inputs")
 	}
 
-	ptrs := handlePtrs(inputs)
-	inputsPtr := unsafe.Pointer(&ptrs[0])
+	inputsPtr := unsafe.Pointer(&inputs[0])
 	n := uint64(len(inputs))
 
 	err := callStatus(sessionRunPrefillFunc, "session_run_prefill",
@@ -151,7 +149,7 @@ func (s Session) RunPrefill(inputs []InputData) error {
 		unsafe.Pointer(&inputsPtr),
 		unsafe.Pointer(&n),
 	)
-	runtime.KeepAlive(ptrs)
+	runtime.KeepAlive(inputs)
 	return err
 }
 

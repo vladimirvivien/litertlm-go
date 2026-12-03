@@ -1,6 +1,10 @@
 package litertlm
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+	"time"
+)
 
 func TestExtractJSON_Object(t *testing.T) {
 	tests := []struct {
@@ -115,5 +119,64 @@ func TestStripCodeFences(t *testing.T) {
 		if got := stripCodeFences(c.in); got != c.want {
 			t.Errorf("stripCodeFences(%q) = %q, want %q", c.in, got, c.want)
 		}
+	}
+}
+
+func TestStripCodeFences_PreservesInlineBackticks(t *testing.T) {
+	cases := []struct {
+		name, in, want string
+	}{
+		{"closed fence with inline backticks", "```json\n{\"a\":\"x```y\"}\n```", `{"a":"x` + "```" + `y"}`},
+		{"unclosed fence with inline backticks", "```json\n{\"a\":\"x```y\"}", `{"a":"x` + "```" + `y"}`},
+		{"empty fenced block", "```\n```", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := stripCodeFences(tc.in); got != tc.want {
+				t.Errorf("stripCodeFences(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestExtractJSONForType_Scalars(t *testing.T) {
+	cases := []struct {
+		name    string
+		input   string
+		typ     reflect.Type
+		want    string
+		wantErr bool
+	}{
+		{"quoted string", `"hello"`, reflect.TypeFor[string](), `"hello"`, false},
+		{"quoted string trailing prose", "\"hello\"\nexplanation", reflect.TypeFor[string](), `"hello"`, false},
+		{"bare string", "hello world", reflect.TypeFor[string](), `"hello world"`, false},
+		{"int", "42", reflect.TypeFor[int](), "42", false},
+		{"hyphenated range picks first number", "The score is 42-50", reflect.TypeFor[int](), "42", false},
+		{"trailing period stripped from number", "42.", reflect.TypeFor[int](), "42", false},
+		{"float", "approx -3.14e-2 units", reflect.TypeFor[float64](), "-3.14e-2", false},
+		{"bool true", "True.", reflect.TypeFor[bool](), "true", false},
+		{"bool false", `"false"`, reflect.TypeFor[bool](), "false", false},
+		{"time", "2026-01-02T03:04:05Z", reflect.TypeFor[time.Time](), `"2026-01-02T03:04:05Z"`, false},
+		{"bytes", "AQID", reflect.TypeFor[[]byte](), `"AQID"`, false},
+		{"empty scalar", "   ", reflect.TypeFor[int](), "", true},
+		{"missing bool", "maybe", reflect.TypeFor[bool](), "", true},
+		{"missing number", "none", reflect.TypeFor[int](), "", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := extractJSONForType(tc.input, tc.typ)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("expected error, got %q", got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("extractJSONForType: %v", err)
+			}
+			if got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

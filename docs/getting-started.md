@@ -42,7 +42,8 @@ func main() {
 	ctx := context.Background()
 
 	// 1. Automatically fetch and cache native LiteRT-LM shared libraries
-	libDir, err := litertlm.FetchLib(ctx, runtime.GOOS, runtime.GOARCH, "v0.19.1")
+	// ("" selects v0.20.0 on macOS and v0.19.1 on Linux/Windows)
+	libDir, err := litertlm.FetchLib(ctx, runtime.GOOS, runtime.GOARCH, "")
 	if err != nil {
 		log.Fatalf("FetchLib failed: %v", err)
 	}
@@ -90,7 +91,7 @@ Download a `.litertlm` model from Hugging Face's [LiteRT Community](https://hugg
 
 ### Step 2: Obtain the Shared Libraries
 
-Download the C-API release archive (`litert_lm_c_api-1.0.0.zip`) or macOS framework archive from [LiteRT-LM Releases](https://github.com/google-ai-edge/LiteRT-LM/releases/tag/v0.19.1):
+Download the C-API release archive (`litert_lm_c_api-1.0.0.zip` for Linux/Windows `v0.19.1`, or `CLiteRTLM_mac.xcframework.zip` for macOS `v0.20.0`):
 
 === "Linux (x86_64)"
 
@@ -101,13 +102,13 @@ Download the C-API release archive (`litert_lm_c_api-1.0.0.zip`) or macOS framew
     cp /tmp/litert_lm_c_api/lib/linux_x86_64/liblitert-lm.so ~/include/litertlm/lib/
     ```
 
-=== "macOS (Apple Silicon)"
+=== "macOS (Apple Silicon & Intel)"
 
     ```bash
     mkdir -p ~/include/litertlm/lib
-    curl -LO https://github.com/google-ai-edge/LiteRT-LM/releases/download/v0.19.1/litert_lm_c_api-1.0.0.zip
-    unzip litert_lm_c_api-1.0.0.zip -d /tmp/litert_lm_c_api
-    cp /tmp/litert_lm_c_api/lib/macos_arm64/liblitert-lm.dylib ~/include/litertlm/lib/
+    curl -LO https://github.com/google-ai-edge/LiteRT-LM/releases/download/v0.20.0/CLiteRTLM_mac.xcframework.zip
+    unzip CLiteRTLM_mac.xcframework.zip -d /tmp/CLiteRTLM_mac
+    cp /tmp/CLiteRTLM_mac/CLiteRTLM_mac.xcframework/macos-arm64_x86_64/libCLiteRTLM_mac.dylib ~/include/litertlm/lib/liblitert-lm.dylib
     ```
 
 === "Windows (PowerShell)"

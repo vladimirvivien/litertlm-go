@@ -64,11 +64,13 @@ func (c *ModelCapabilities) SupportsVideo() bool {
 	return c.SupportsModality(ModalityVideo)
 }
 
+var allModalities = [...]Modality{ModalityText, ModalityVision, ModalityAudio, ModalityVideo}
+
 // OpenLoadedFile opens a .litertlm file for capability inspection.
 // The caller is responsible for calling Delete() on the returned LoadedFile handle.
 func OpenLoadedFile(path string) (LoadedFile, error) {
 	if path == "" {
-		return 0, errors.New("litertlm: model path is required")
+		return 0, errors.New("litertlm: loaded_file_create: model path is required")
 	}
 	pathPtr, err := cstr.BytePtrFromString(path)
 	if err != nil {
@@ -160,8 +162,9 @@ func (f LoadedFile) ModelType() (ModelType, error) {
 	return ModelType(v), nil
 }
 
-// MaxContextTokens returns the model's context capacity in tokens, or
-// ErrNotFound when the metadata does not specify one.
+// MaxContextTokens returns the model's context capacity in tokens (for LLMs,
+// the metadata default or 4096 capped by a static graph; for embeddings, the
+// fixed or maximum supported input length), or ErrNotFound when unset.
 func (f LoadedFile) MaxContextTokens() (int, error) {
 	v, err := getHandleScalarErr[LoadedFile, uint32](f, "loaded file", loadedFileMaxContextTokensFunc, "loaded_file_max_context_tokens")
 	if err != nil {
@@ -170,7 +173,8 @@ func (f LoadedFile) MaxContextTokens() (int, error) {
 	return int(v), nil
 }
 
-// IsDynamicContext reports whether the model graph supports configurable context lengths.
+// IsDynamicContext reports whether the model graph supports configurable
+// context lengths (determined from the model graph, not LLM metadata).
 func (f LoadedFile) IsDynamicContext() bool {
 	return getHandleBool(f, loadedFileIsDynamicContextFunc, "loaded_file_is_dynamic_context")
 }
@@ -272,9 +276,8 @@ func (f LoadedFile) Snapshot(path string) *ModelCapabilities {
 	if f == 0 {
 		return nil
 	}
-	allModalities := []Modality{ModalityText, ModalityVision, ModalityAudio, ModalityVideo}
 	var (
-		supported        []Modality
+		supported        = make([]Modality, 0, len(allModalities))
 		modalityBackends map[Modality][]BackendType
 		modalityNPUBrand map[Modality]NPUBrand
 		modalitySoCName  map[Modality]string
@@ -302,6 +305,9 @@ func (f LoadedFile) Snapshot(path string) *ModelCapabilities {
 			}
 			modalitySoCName[m] = soc
 		}
+	}
+	if len(supported) == 0 {
+		supported = nil
 	}
 
 	modelType, _ := f.ModelType()

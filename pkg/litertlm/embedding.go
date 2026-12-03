@@ -1,10 +1,12 @@
 package litertlm
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
 	"runtime"
+	"strings"
 	"sync"
 	"unsafe"
 
@@ -220,6 +222,9 @@ func (r EmbeddingResponse) Values() ([]float32, error) {
 	if err != nil {
 		return nil, err
 	}
+	if n == 0 {
+		return []float32{}, nil
+	}
 	ptr, err := getHandleScalarErr[EmbeddingResponse, *float32](r, "embedding response",
 		embeddingResponseGetValuesFunc, "embedding_response_get_values")
 	if err != nil {
@@ -302,8 +307,7 @@ func (e EmbeddingEngine) ComputeEmbedding(inputs []InputData, opts EmbeddingOpti
 	if len(inputs) == 0 {
 		return 0, fmt.Errorf("litertlm: embedding_engine_compute_embedding: no inputs")
 	}
-	ptrs := handlePtrs(inputs)
-	inputsPtr := unsafe.Pointer(&ptrs[0])
+	inputsPtr := unsafe.Pointer(&inputs[0])
 	n := uint64(len(inputs))
 	r, err := callStatusHandle[EmbeddingResponse](
 		embeddingEngineComputeEmbeddingFunc,
@@ -313,7 +317,7 @@ func (e EmbeddingEngine) ComputeEmbedding(inputs []InputData, opts EmbeddingOpti
 		unsafe.Pointer(&n),
 		unsafe.Pointer(&opts),
 	)
-	runtime.KeepAlive(ptrs)
+	runtime.KeepAlive(inputs)
 	return r, err
 }
 
@@ -328,16 +332,13 @@ func (e EmbeddingEngine) ComputeEmbeddingBatch(batch [][]InputData, opts Embeddi
 		return 0, fmt.Errorf("litertlm: embedding_engine_compute_embedding_batch: empty batch")
 	}
 
-	rows := make([][]uintptr, len(batch))
-	rowPtrs := make([]*uintptr, len(batch))
+	rowPtrs := make([]*InputData, len(batch))
 	numInputsPerBatch := make([]uint64, len(batch))
 	for i, item := range batch {
 		if len(item) == 0 {
 			return 0, fmt.Errorf("litertlm: embedding_engine_compute_embedding_batch: empty inputs at batch index %d", i)
 		}
-		ptrs := handlePtrs(item)
-		rows[i] = ptrs
-		rowPtrs[i] = &ptrs[0]
+		rowPtrs[i] = &item[0]
 		numInputsPerBatch[i] = uint64(len(item))
 	}
 
@@ -354,7 +355,7 @@ func (e EmbeddingEngine) ComputeEmbeddingBatch(batch [][]InputData, opts Embeddi
 		unsafe.Pointer(&batchSize),
 		unsafe.Pointer(&opts),
 	)
-	runtime.KeepAlive(rows)
+	runtime.KeepAlive(batch)
 	runtime.KeepAlive(rowPtrs)
 	runtime.KeepAlive(numInputsPerBatch)
 	return rs, err
@@ -410,38 +411,39 @@ func resolveEmbeddingConfig(opts []EmbeddingOption) embeddingCallConfig {
 	return cfg
 }
 
-func applyEmbeddingOptions(cfg embeddingCallConfig) (EmbeddingOptions, error) {
-	o, err := NewEmbeddingOptions()
+func applyEmbeddingOptions(cfg embeddingCallConfig) (o EmbeddingOptions, err error) {
+	o, err = NewEmbeddingOptions()
 	if err != nil {
 		return 0, err
 	}
+	defer func() {
+		if err != nil {
+			o.Delete()
+			o = 0
+		}
+	}()
 	if cfg.normalize != nil {
 		if err = o.SetNormalize(*cfg.normalize); err != nil {
-			o.Delete()
 			return 0, err
 		}
 	}
 	if cfg.insertSpecialTokens != nil {
 		if err = o.SetInsertSpecialTokens(*cfg.insertSpecialTokens); err != nil {
-			o.Delete()
 			return 0, err
 		}
 	}
 	if cfg.overflowStrategy != nil {
 		if err = o.SetOverflowStrategy(*cfg.overflowStrategy); err != nil {
-			o.Delete()
 			return 0, err
 		}
 	}
 	if cfg.outputSize != nil {
 		if err = o.SetOutputSize(*cfg.outputSize); err != nil {
-			o.Delete()
 			return 0, err
 		}
 	}
 	if cfg.visionTokensPerImage != nil {
 		if err = o.SetVisionTokensPerImage(*cfg.visionTokensPerImage); err != nil {
-			o.Delete()
 			return 0, err
 		}
 	}
@@ -450,16 +452,12 @@ func applyEmbeddingOptions(cfg embeddingCallConfig) (EmbeddingOptions, error) {
 
 func withEmbeddingOptions(opts []EmbeddingOption, fn func(EmbeddingOptions) error) error {
 	cfg := resolveEmbeddingConfig(opts)
-	if cfg.normalize == nil &&
-		cfg.insertSpecialTokens == nil &&
-		cfg.overflowStrategy == nil &&
-		cfg.outputSize == nil &&
-		cfg.visionTokensPerImage == nil {
+	if cfg == (embeddingCallConfig{}) {
 		return fn(0)
 	}
 	return withTempHandle(
 		func() (EmbeddingOptions, error) { return applyEmbeddingOptions(cfg) },
-		func(o EmbeddingOptions) { o.Delete() },
+		EmbeddingOptions.Delete,
 		fn,
 	)
 }
@@ -471,7 +469,7 @@ type EmbeddingClient struct {
 	settings EmbeddingEngineSettings
 	engine   EmbeddingEngine
 
-	mu     sync.Mutex
+	mu     sync.RWMutex
 	closed bool
 }
 
@@ -481,12 +479,6 @@ func NewEmbeddingClient(ctx context.Context, opts ...Option) (*EmbeddingClient, 
 	cfg := clientConfig{
 		backend: defaultBackend,
 	}
-	if v := os.Getenv(envLib); v != "" {
-		cfg.libPath = v
-	}
-	if v := os.Getenv(envModel); v != "" {
-		cfg.modelPath = v
-	}
 	for _, opt := range opts {
 		if opt != nil {
 			opt(&cfg)
@@ -495,8 +487,11 @@ func NewEmbeddingClient(ctx context.Context, opts ...Option) (*EmbeddingClient, 
 	if cfg.err != nil {
 		return nil, fmt.Errorf("litertlm: NewEmbeddingClient: configuration error: %w", cfg.err)
 	}
-	if cfg.modelFD != nil {
-		return nil, fmt.Errorf("litertlm: NewEmbeddingClient: file-descriptor loading is not supported for embedding engines")
+	cfg.libPath = cmp.Or(cfg.libPath, os.Getenv(envLib))
+	cfg.modelPath = cmp.Or(cfg.modelPath, os.Getenv(envModel))
+
+	if err := validateEmbeddingClientConfig(&cfg); err != nil {
+		return nil, err
 	}
 	if cfg.modelPath == "" {
 		return nil, fmt.Errorf("litertlm: NewEmbeddingClient: model path required")
@@ -506,6 +501,60 @@ func NewEmbeddingClient(ctx context.Context, opts ...Option) (*EmbeddingClient, 
 		func() (*EmbeddingClient, error) { return buildEmbeddingClient(cfg) },
 		func(c *EmbeddingClient) { _ = c.Close() },
 	)
+}
+
+func validateEmbeddingClientConfig(cfg *clientConfig) error {
+	if cfg.modelFD != nil {
+		return fmt.Errorf("litertlm: NewEmbeddingClient: file-descriptor loading is not supported for embedding engines: %w", ErrInvalidArgument)
+	}
+	unsupported := func(opt string) error {
+		return fmt.Errorf("litertlm: NewEmbeddingClient: %w: %s is not supported by embedding engines", ErrInvalidArgument, opt)
+	}
+	switch {
+	case strings.EqualFold(cfg.backend, "ynnpack"):
+		return unsupported(`WithBackend("ynnpack")`)
+	case cfg.maxTokens > 0:
+		return unsupported("WithMaxTokens")
+	case cfg.prefillChunkSize != nil:
+		return unsupported("WithPrefillChunkSize")
+	case cfg.speculativeDecodingEnabled != nil:
+		return unsupported("WithSpeculativeDecodingEnabled")
+	case cfg.speculativeDecoding != nil:
+		return unsupported("WithSpeculativeDecoding")
+	case cfg.benchmarkEnabled != nil:
+		return unsupported("WithBenchmarkEnabled")
+	case cfg.parallelSectionLoading != nil:
+		return unsupported("WithParallelSectionLoading")
+	case cfg.enableYNNPACK != nil:
+		return unsupported("WithYNNPACK")
+	case cfg.metalResidencySet != nil:
+		return unsupported("WithMetalResidencySet")
+	case cfg.gpuDecodeStepsPerSync != nil:
+		return unsupported("WithGPUDecodeStepsPerSync")
+	case cfg.gpuWaitForWeightUploads != nil:
+		return unsupported("WithGPUWaitForWeightUploads")
+	case cfg.useRingbuffersLocalAttn != nil:
+		return unsupported("WithRingbuffersLocalAttention")
+	case cfg.singleThreadedExecution != nil:
+		return unsupported("WithSingleThreadedExecution")
+	case cfg.enableDebugger != nil:
+		return unsupported("WithDebuggerEnabled")
+	case len(cfg.selectedSignatures) > 0:
+		return unsupported("WithSelectedSignatures")
+	case cfg.maxImages != nil:
+		return unsupported("WithMaxImages")
+	case cfg.defaultSampler != nil:
+		return unsupported("WithDefaultSampler")
+	case cfg.loraRank != nil:
+		return unsupported("WithLoRARank")
+	case len(cfg.supportedLoraRanks) > 0:
+		return unsupported("WithSupportedLoRARanks")
+	case cfg.audioLoraRank != nil:
+		return unsupported("WithAudioLoRARank")
+	case len(cfg.supportedAudioLoraRanks) > 0:
+		return unsupported("WithSupportedAudioLoRARanks")
+	}
+	return nil
 }
 
 func buildEmbeddingClient(cfg clientConfig) (*EmbeddingClient, error) {
@@ -612,37 +661,37 @@ func (c *EmbeddingClient) Close() error {
 	return nil
 }
 
-func (c *EmbeddingClient) openEngine() (EmbeddingEngine, error) {
+func (c *EmbeddingClient) withEngine(fn func(EmbeddingEngine) error) error {
 	if c == nil {
-		return 0, fmt.Errorf("litertlm: EmbeddingClient is nil")
+		return fmt.Errorf("litertlm: EmbeddingClient is nil")
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	if c.closed {
-		return 0, fmt.Errorf("litertlm: EmbeddingClient is closed")
+		return fmt.Errorf("litertlm: EmbeddingClient is closed")
 	}
-	return c.engine, nil
+	return fn(c.engine)
 }
 
 // Engine returns the underlying EmbeddingEngine handle for low-level use,
-// or 0 if closed. Do not call Delete on the returned handle.
+// or 0 if nil or closed. Do not call Delete on the returned handle.
 func (c *EmbeddingClient) Engine() EmbeddingEngine {
 	if c == nil {
 		return 0
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	return c.engine
 }
 
-// Settings returns the underlying EmbeddingEngineSettings handle, or 0 if closed.
+// Settings returns the underlying EmbeddingEngineSettings handle, or 0 if nil or closed.
 // Do not call Delete on the returned handle.
 func (c *EmbeddingClient) Settings() EmbeddingEngineSettings {
 	if c == nil {
 		return 0
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	return c.settings
 }
 
@@ -666,27 +715,24 @@ func (c *EmbeddingClient) EmbedMulti(ctx context.Context, parts []Part, opts ...
 			return nil, err
 		}
 	}
-	engine, err := c.openEngine()
-	if err != nil {
-		return nil, err
-	}
-	inputs, err := partsToInputData(parts)
-	if err != nil {
-		return nil, err
-	}
-	defer deleteInputData(inputs)
-
 	var vals []float32
-	err = withEmbeddingOptions(opts, func(optHandle EmbeddingOptions) error {
-		resp, callErr := engine.ComputeEmbedding(inputs, optHandle)
-		if callErr != nil {
-			return callErr
+	if err := c.withEngine(func(engine EmbeddingEngine) error {
+		inputs, err := partsToInputData(parts)
+		if err != nil {
+			return err
 		}
-		defer resp.Delete()
-		vals, callErr = resp.Values()
-		return callErr
-	})
-	if err != nil {
+		defer deleteInputData(inputs)
+
+		return withEmbeddingOptions(opts, func(optHandle EmbeddingOptions) error {
+			resp, callErr := engine.ComputeEmbedding(inputs, optHandle)
+			if callErr != nil {
+				return callErr
+			}
+			defer resp.Delete()
+			vals, callErr = resp.Values()
+			return callErr
+		})
+	}); err != nil {
 		return nil, err
 	}
 	return vals, nil
@@ -694,12 +740,19 @@ func (c *EmbeddingClient) EmbedMulti(ctx context.Context, parts []Part, opts ...
 
 // EmbedBatch computes embedding vectors for a batch of text strings.
 func (c *EmbeddingClient) EmbedBatch(ctx context.Context, texts []string, opts ...EmbeddingOption) ([][]float32, error) {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+	}
 	if len(texts) == 0 {
 		return nil, fmt.Errorf("litertlm: EmbedBatch: empty batch")
 	}
+	flatParts := make([]Part, len(texts))
 	batch := make([][]Part, len(texts))
 	for i, text := range texts {
-		batch[i] = []Part{Text(text)}
+		flatParts[i] = Text(text)
+		batch[i] = flatParts[i : i+1 : i+1]
 	}
 	return c.EmbedMultiBatch(ctx, batch, opts...)
 }
@@ -714,36 +767,39 @@ func (c *EmbeddingClient) EmbedMultiBatch(ctx context.Context, batch [][]Part, o
 	if len(batch) == 0 {
 		return nil, fmt.Errorf("litertlm: EmbedMultiBatch: empty batch")
 	}
-	engine, err := c.openEngine()
-	if err != nil {
-		return nil, err
-	}
-
-	inputBatch := make([][]InputData, len(batch))
-	defer func() {
-		for _, row := range inputBatch {
-			deleteInputData(row)
-		}
-	}()
-	for i, parts := range batch {
-		inputs, convErr := partsToInputData(parts)
-		if convErr != nil {
-			return nil, convErr
-		}
-		inputBatch[i] = inputs
-	}
-
 	var vecs [][]float32
-	err = withEmbeddingOptions(opts, func(optHandle EmbeddingOptions) error {
-		rs, callErr := engine.ComputeEmbeddingBatch(inputBatch, optHandle)
-		if callErr != nil {
-			return callErr
+	if err := c.withEngine(func(engine EmbeddingEngine) error {
+		totalParts := 0
+		for _, parts := range batch {
+			if len(parts) == 0 {
+				return fmt.Errorf("litertlm: embedding input requires at least one part")
+			}
+			totalParts += len(parts)
 		}
-		defer rs.Delete()
-		vecs, callErr = rs.Values()
-		return callErr
-	})
-	if err != nil {
+		flatInputs := make([]InputData, 0, totalParts)
+		defer func() { deleteInputData(flatInputs) }()
+
+		inputBatch := make([][]InputData, len(batch))
+		for i, parts := range batch {
+			start := len(flatInputs)
+			var convErr error
+			flatInputs, convErr = appendPartsToInputData(flatInputs, parts)
+			if convErr != nil {
+				return convErr
+			}
+			inputBatch[i] = flatInputs[start:len(flatInputs):len(flatInputs)]
+		}
+
+		return withEmbeddingOptions(opts, func(optHandle EmbeddingOptions) error {
+			rs, callErr := engine.ComputeEmbeddingBatch(inputBatch, optHandle)
+			if callErr != nil {
+				return callErr
+			}
+			defer rs.Delete()
+			vecs, callErr = rs.Values()
+			return callErr
+		})
+	}); err != nil {
 		return nil, err
 	}
 	return vecs, nil
@@ -753,7 +809,15 @@ func partsToInputData(parts []Part) ([]InputData, error) {
 	if len(parts) == 0 {
 		return nil, fmt.Errorf("litertlm: embedding input requires at least one part")
 	}
-	inputs := make([]InputData, 0, len(parts))
+	inputs, err := appendPartsToInputData(make([]InputData, 0, len(parts)), parts)
+	if err != nil {
+		deleteInputData(inputs)
+		return nil, err
+	}
+	return inputs, nil
+}
+
+func appendPartsToInputData(dst []InputData, parts []Part) ([]InputData, error) {
 	for _, p := range parts {
 		var (
 			in  InputData
@@ -770,12 +834,11 @@ func partsToInputData(parts []Part) ([]InputData, error) {
 			err = fmt.Errorf("litertlm: unsupported part kind %d", p.kind)
 		}
 		if err != nil {
-			deleteInputData(inputs)
-			return nil, err
+			return dst, err
 		}
-		inputs = append(inputs, in)
+		dst = append(dst, in)
 	}
-	return inputs, nil
+	return dst, nil
 }
 
 func deleteInputData(inputs []InputData) {

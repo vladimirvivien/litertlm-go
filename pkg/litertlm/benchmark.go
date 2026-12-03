@@ -1,6 +1,9 @@
 package litertlm
 
-import "time"
+import (
+	"math"
+	"time"
+)
 
 // Benchmark is a pure-Go snapshot of a BenchmarkInfo handle. Time
 // fields use time.Duration; per-turn slices are sized from the
@@ -17,20 +20,20 @@ type Benchmark struct {
 	DecodeTokensPerSec  []float64
 }
 
-// snapshotBenchmark walks h's getters and returns a pure-Go copy.
-// Caller still owns h and must Delete() it. Returns nil for the
+// Snapshot walks b's getters and returns a pure-Go copy.
+// Caller still owns b and must Delete() it. Returns nil for the
 // zero handle.
-func snapshotBenchmark(h BenchmarkInfo) *Benchmark {
-	if h == 0 {
+func (b BenchmarkInfo) Snapshot() *Benchmark {
+	if b == 0 {
 		return nil
 	}
-	prefillTurns := h.NumPrefillTurns()
-	decodeTurns := h.NumDecodeTurns()
+	prefillTurns := b.NumPrefillTurns()
+	decodeTurns := b.NumDecodeTurns()
 
-	b := &Benchmark{
-		TimeToFirstToken:    seconds(h.TimeToFirstToken()),
-		TotalInitTime:       seconds(h.TotalInitTime()),
-		MaxNumTokens:        h.MaxNumTokens(),
+	out := &Benchmark{
+		TimeToFirstToken:    seconds(b.TimeToFirstToken()),
+		TotalInitTime:       seconds(b.TotalInitTime()),
+		MaxNumTokens:        b.MaxNumTokens(),
 		PrefillTurns:        prefillTurns,
 		DecodeTurns:         decodeTurns,
 		PrefillTokenCounts:  make([]int, prefillTurns),
@@ -39,18 +42,21 @@ func snapshotBenchmark(h BenchmarkInfo) *Benchmark {
 		DecodeTokensPerSec:  make([]float64, decodeTurns),
 	}
 	for i := range prefillTurns {
-		b.PrefillTokenCounts[i] = h.PrefillTokenCount(i)
-		b.PrefillTokensPerSec[i] = h.PrefillTokensPerSec(i)
+		out.PrefillTokenCounts[i] = b.PrefillTokenCount(i)
+		out.PrefillTokensPerSec[i] = b.PrefillTokensPerSec(i)
 	}
 	for i := range decodeTurns {
-		b.DecodeTokenCounts[i] = h.DecodeTokenCount(i)
-		b.DecodeTokensPerSec[i] = h.DecodeTokensPerSec(i)
+		out.DecodeTokenCounts[i] = b.DecodeTokenCount(i)
+		out.DecodeTokensPerSec[i] = b.DecodeTokensPerSec(i)
 	}
-	return b
+	return out
 }
 
 func seconds(s float64) time.Duration {
-	return time.Duration(s * float64(time.Second))
+	if math.IsNaN(s) || math.IsInf(s, 0) {
+		return 0
+	}
+	return time.Duration(math.Round(s * float64(time.Second)))
 }
 
 // Delete releases a BenchmarkInfo handle.
@@ -62,7 +68,8 @@ func (b BenchmarkInfo) TimeToFirstToken() float64 {
 	return getHandleScalar[BenchmarkInfo, float64](b, benchmarkInfoGetTimeToFirstTokenFunc, "benchmark_info_get_time_to_first_token", 0)
 }
 
-// TotalInitTime returns engine initialisation time, in seconds.
+// TotalInitTime returns engine creation time in seconds (excluding session
+// and conversation creation), or 0 if not reported by the runtime.
 func (b BenchmarkInfo) TotalInitTime() float64 {
 	return getHandleScalar[BenchmarkInfo, float64](b, benchmarkInfoGetTotalInitTimeInSecondFunc, "benchmark_info_get_total_init_time_in_second", 0)
 }

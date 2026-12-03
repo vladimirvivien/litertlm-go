@@ -67,7 +67,7 @@ func extractStreamEnvelope(raw string) (string, []ToolCall) {
 	return text, msg.ToolCalls
 }
 
-func buildOptionalArgs(cfg runtimeConfig) (OptionalArgs, error) {
+func buildOptionalArgs(cfg runtimeConfig) (o OptionalArgs, err error) {
 	hasConstraint := cfg.constraintType != ConstraintNone || cfg.constraintPattern != ""
 	hasToolChoice := !cfg.toolChoice.IsZero()
 	if cfg.visualTokenBudget == nil && cfg.maxOutputTokens <= 0 &&
@@ -75,60 +75,89 @@ func buildOptionalArgs(cfg runtimeConfig) (OptionalArgs, error) {
 		cfg.repetitionPenalty == nil && cfg.noRepeatNgram == nil && cfg.suppressTokens == nil {
 		return 0, nil
 	}
-	o, err := NewOptionalArgs()
+	o, err = NewOptionalArgs()
 	if err != nil {
 		return 0, fmt.Errorf("litertlm: per-call options: %w", err)
 	}
-	fail := func(err error) (OptionalArgs, error) {
-		o.Delete()
-		return 0, fmt.Errorf("litertlm: per-call options: %w", err)
+	defer func() {
+		if err != nil {
+			o.Delete()
+			o = 0
+		}
+	}()
+	wrap := func(e error) error {
+		return fmt.Errorf("litertlm: per-call options: %w", e)
 	}
 	if cfg.visualTokenBudget != nil {
-		if err = o.SetVisualTokenBudget(*cfg.visualTokenBudget); err != nil {
-			return fail(err)
+		if e := o.SetVisualTokenBudget(*cfg.visualTokenBudget); e != nil {
+			return 0, wrap(e)
 		}
 	}
 	if cfg.maxOutputTokens > 0 {
-		if err = o.SetMaxOutputTokens(cfg.maxOutputTokens); err != nil {
-			return fail(err)
+		if e := o.SetMaxOutputTokens(cfg.maxOutputTokens); e != nil {
+			return 0, wrap(e)
 		}
 	}
 	if cfg.thinking != nil {
-		if err = o.SetThinkingConfig(cfg.thinking); err != nil {
-			return fail(err)
+		if e := o.SetThinkingConfig(cfg.thinking); e != nil {
+			return 0, wrap(e)
 		}
 	}
 	if hasConstraint {
-		if err = o.SetConstraint(cfg.constraintType, cfg.constraintPattern); err != nil {
-			return fail(err)
+		if e := o.SetConstraint(cfg.constraintType, cfg.constraintPattern); e != nil {
+			return 0, wrap(e)
 		}
 	}
 	if hasToolChoice {
 		rawTC, encErr := cfg.toolChoice.JSON()
 		if encErr != nil {
-			return fail(encErr)
+			return 0, wrap(encErr)
 		}
-		if err = o.SetToolChoice(rawTC); err != nil {
-			return fail(err)
+		if e := o.SetToolChoice(rawTC); e != nil {
+			return 0, wrap(e)
 		}
 	}
 	if cfg.repetitionPenalty != nil {
-		if err = o.SetRepetitionPenalty(cfg.repetitionPenalty); err != nil {
-			return fail(err)
+		if e := o.SetRepetitionPenalty(cfg.repetitionPenalty); e != nil {
+			return 0, wrap(e)
 		}
 	}
 	if cfg.noRepeatNgram != nil {
-		if err = o.SetNoRepeatNgram(cfg.noRepeatNgram); err != nil {
-			return fail(err)
+		if e := o.SetNoRepeatNgram(cfg.noRepeatNgram); e != nil {
+			return 0, wrap(e)
 		}
 	}
 	if cfg.suppressTokens != nil {
-		if err = o.SetSuppressTokens(cfg.suppressTokens); err != nil {
-			return fail(err)
+		if e := o.SetSuppressTokens(cfg.suppressTokens); e != nil {
+			return 0, wrap(e)
 		}
 	}
 	return o, nil
 }
+
+type (
+	wireToolEntry struct {
+		Function wireToolFunction `json:"function"`
+		Type     string           `json:"type"`
+	}
+	wireToolFunction struct {
+		Name        string         `json:"name"`
+		Description string         `json:"description"`
+		Parameters  map[string]any `json:"parameters"`
+	}
+	wireMessage struct {
+		Role    string `json:"role"`
+		Content []any  `json:"content"`
+	}
+	wireToolResultItem struct {
+		Name     string `json:"name"`
+		Response any    `json:"response"`
+	}
+	wireToolResultMessage struct {
+		Role    string               `json:"role"`
+		Content []wireToolResultItem `json:"content"`
+	}
+)
 
 func encodeSystemPrompt(cfg chatConfig) (string, error) {
 	if !cfg.systemPromptSet {
@@ -145,14 +174,14 @@ func encodeTools(defs []ToolDefinition) (string, error) {
 	if len(defs) == 0 {
 		return "", nil
 	}
-	list := make([]map[string]any, len(defs))
+	list := make([]wireToolEntry, len(defs))
 	for i, d := range defs {
-		list[i] = map[string]any{
-			"type": "function",
-			"function": map[string]any{
-				"name":        d.Name(),
-				"description": d.Description(),
-				"parameters":  d.Parameters(),
+		list[i] = wireToolEntry{
+			Type: "function",
+			Function: wireToolFunction{
+				Name:        d.Name(),
+				Description: d.Description(),
+				Parameters:  d.Parameters(),
 			},
 		}
 	}
@@ -167,14 +196,18 @@ func encodeMessages(msgs []Message) (string, error) {
 	if len(msgs) == 0 {
 		return "", nil
 	}
-	list := make([]map[string]any, len(msgs))
+	list := make([]wireMessage, len(msgs))
 	for i, m := range msgs {
 		if m.Role == "" {
 			return "", fmt.Errorf("litertlm: initial message %d: empty role", i)
 		}
-		list[i] = map[string]any{
-			"role":    m.Role,
-			"content": renderPartsContent(m.Parts),
+		content, err := renderPartsContent(m.Parts)
+		if err != nil {
+			return "", fmt.Errorf("litertlm: initial message %d: %w", i, err)
+		}
+		list[i] = wireMessage{
+			Role:    m.Role,
+			Content: content,
 		}
 	}
 	b, err := json.Marshal(list)
@@ -185,16 +218,39 @@ func encodeMessages(msgs []Message) (string, error) {
 }
 
 func encodeToolResults(results []toolResult) (string, error) {
-	content := make([]map[string]any, len(results))
+	content := make([]wireToolResultItem, len(results))
 	for i, r := range results {
-		content[i] = map[string]any{"name": r.name, "response": r.response}
+		content[i] = wireToolResultItem{Name: r.name, Response: r.response}
 	}
-	b, err := json.Marshal(map[string]any{
-		"role":    "tool",
-		"content": content,
+	b, err := json.Marshal(wireToolResultMessage{
+		Role:    "tool",
+		Content: content,
 	})
 	if err != nil {
 		return "", fmt.Errorf("marshal tool results: %w", err)
 	}
 	return string(b), nil
+}
+
+// assistantText extracts and concatenates all text-typed content items from the
+// assistant reply envelope returned by Conversation.SendMessage.
+func assistantText(envelope string) (string, error) {
+	var env struct {
+		Content []replyContentPart `json:"content"`
+	}
+	if err := json.Unmarshal([]byte(envelope), &env); err != nil {
+		return "", fmt.Errorf("litertlm: parse assistant envelope: %w", err)
+	}
+	text, ok := concatTextParts(env.Content)
+	if !ok {
+		return "", fmt.Errorf("litertlm: no text part in assistant reply: %s", truncateForErr(envelope, 256))
+	}
+	return text, nil
+}
+
+func truncateForErr(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	return s[:max] + "...(truncated)"
 }

@@ -20,15 +20,21 @@ func NewConversationConfig(
 	toolsJSON string,
 	messagesJSON string,
 	enableConstrainedDecoding bool,
-) (ConversationConfig, error) {
+) (c ConversationConfig, err error) {
 	if engine == 0 {
 		return 0, fmt.Errorf("litertlm: conversation_config_create: invalid engine")
 	}
 
-	c, err := callStatusHandle[ConversationConfig](conversationConfigCreateFunc, "conversation_config_create")
+	c, err = callStatusHandle[ConversationConfig](conversationConfigCreateFunc, "conversation_config_create")
 	if err != nil {
 		return 0, err
 	}
+	defer func() {
+		if err != nil {
+			c.Delete()
+			c = 0
+		}
+	}()
 
 	if sessionConfig != 0 {
 		if err = callStatus(
@@ -37,7 +43,6 @@ func NewConversationConfig(
 			unsafe.Pointer(&c),
 			unsafe.Pointer(&sessionConfig),
 		); err != nil {
-			c.Delete()
 			return 0, err
 		}
 	}
@@ -55,14 +60,12 @@ func NewConversationConfig(
 			continue
 		}
 		if err = setHandleString(c, "conversation config", step.fn, step.op, step.val); err != nil {
-			c.Delete()
 			return 0, err
 		}
 	}
 
 	if enableConstrainedDecoding {
 		if err = setHandleBool(c, "conversation config", conversationConfigSetEnableConstrainedDecodingFunc, "conversation_config_set_enable_constrained_decoding", true); err != nil {
-			c.Delete()
 			return 0, err
 		}
 	}
@@ -71,10 +74,12 @@ func NewConversationConfig(
 }
 
 // SetExtraContext attaches an extra-context JSON string used in the
-// conversation preface. Empty string is a no-op. C-side copies the
-// bytes; the Go buffer need not outlive the call.
+// conversation preface. Empty string is a no-op when c is non-zero.
 func (c ConversationConfig) SetExtraContext(extraContextJSON string) error {
-	if c == 0 || extraContextJSON == "" {
+	if c == 0 {
+		return fmt.Errorf("litertlm: conversation_config_set_extra_context: invalid conversation config")
+	}
+	if extraContextJSON == "" {
 		return nil
 	}
 	return setHandleString(c, "conversation config", conversationConfigSetExtraContextFunc, "conversation_config_set_extra_context", extraContextJSON)

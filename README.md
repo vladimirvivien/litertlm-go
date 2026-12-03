@@ -53,8 +53,9 @@ import (
 func main() {
 	ctx := context.Background()
 
-	// 1. Fetch prebuilt shared libraries automatically (cached locally)
-	libDir, err := litertlm.FetchLib(ctx, runtime.GOOS, runtime.GOARCH, "v0.19.1")
+	// 1. Fetch prebuilt shared libraries automatically (cached locally; "" picks
+	// the latest prebuilt for the platform: v0.20.0 on macOS, v0.19.1 on Linux/Windows)
+	libDir, err := litertlm.FetchLib(ctx, runtime.GOOS, runtime.GOARCH, "")
 	if err != nil {
 		log.Fatalf("FetchLib failed: %v", err)
 	}
@@ -104,7 +105,7 @@ LITERTLM_MODEL=/abs/path/to/gemma3-1b-it-int4.litertlm \
 * **Windows Manual Staging & DXC Setup:** [`LITERTLM-BUILD-WINDOWS.md`](./LITERTLM-BUILD-WINDOWS.md)
 
 > [!NOTE]
-> Minimum supported upstream C-API runtime: **LiteRT-LM v0.19.1** (C API `1.0.0`).
+> Minimum supported upstream C-API runtime: **LiteRT-LM v0.19.1** (C API `1.0.0`); full C API `1.1.0` parity targets **LiteRT-LM v0.20.0**.
 
 ---
 

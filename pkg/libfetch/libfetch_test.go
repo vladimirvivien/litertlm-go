@@ -15,6 +15,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/vladimirvivien/litertlm-go/pkg/loader"
 )
 
 func TestPlatform(t *testing.T) {
@@ -59,12 +61,36 @@ func TestPlatformFor(t *testing.T) {
 }
 
 func TestDefaultDir(t *testing.T) {
+	p, err := Platform()
+	if err != nil {
+		t.Fatalf("Platform error: %v", err)
+	}
 	d, err := DefaultDir("")
 	if err != nil {
 		t.Fatalf("DefaultDir error: %v", err)
 	}
-	if !strings.Contains(d, "litertlm-go") || !strings.Contains(d, DefaultVersion) {
-		t.Errorf("DefaultDir() = %q, expected path containing litertlm-go and %s", d, DefaultVersion)
+	wantVer := DefaultVersionFor(p)
+	if !strings.Contains(d, "litertlm-go") || !strings.Contains(d, wantVer) {
+		t.Errorf("DefaultDir() = %q, expected path containing litertlm-go and %s", d, wantVer)
+	}
+}
+
+func TestDefaultVersionFor(t *testing.T) {
+	tests := []struct {
+		platform string
+		want     string
+	}{
+		{"macos_arm64", LatestVersion},
+		{"macos_x86_64", LatestVersion},
+		{"linux_x86_64", DefaultVersion},
+		{"linux_arm64", DefaultVersion},
+		{"windows_x86_64", DefaultVersion},
+		{"android_arm64", DefaultVersion},
+	}
+	for _, tc := range tests {
+		if got := DefaultVersionFor(tc.platform); got != tc.want {
+			t.Errorf("DefaultVersionFor(%q) = %q, want %q", tc.platform, got, tc.want)
+		}
 	}
 }
 
@@ -348,5 +374,300 @@ func TestFetchAndExtractZip_MultiPlatformFilter(t *testing.T) {
 				t.Errorf("file content = %q, want %q", got, tc.wantBody)
 			}
 		})
+	}
+}
+
+func makeZipBytes(t *testing.T, entries map[string][]byte) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for name, body := range entries {
+		fw, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := fw.Write(body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestFetchAndExtractZip_MacOSXCFramework(t *testing.T) {
+	entries := map[string][]byte{
+		"CLiteRTLM_mac.xcframework/Info.plist":                                   []byte("<plist/>"),
+		"CLiteRTLM_mac.xcframework/macos-arm64_x86_64/Headers/engine.h":          []byte("// header"),
+		"CLiteRTLM_mac.xcframework/macos-arm64_x86_64/libCLiteRTLM_mac.dylib":    bytes.Repeat([]byte("M"), 1024),
+		"CLiteRTLM.xcframework/ios-arm64/CLiteRTLM.framework/libCLiteRTLM.dylib": bytes.Repeat([]byte("I"), 1024),
+		"CLiteRTLM.xcframework/ios-arm64/libCLiteRTLM.dylib":                     bytes.Repeat([]byte("J"), 1024),
+	}
+	zipData := makeZipBytes(t, entries)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/zip")
+		_, _ = w.Write(zipData)
+	}))
+	defer server.Close()
+
+	for _, platform := range []string{"macos_arm64", "macos_x86_64"} {
+		t.Run(platform, func(t *testing.T) {
+			tmpDir := t.TempDir()
+			c := config{
+				version:  LatestVersion,
+				dir:      tmpDir,
+				platform: platform,
+				backend:  "cpu",
+				logf:     t.Logf,
+			}
+			if err := fetchAndExtractZip(context.Background(), &c, server.URL+"/CLiteRTLM_mac.xcframework.zip"); err != nil {
+				t.Fatalf("fetchAndExtractZip: %v", err)
+			}
+			items, err := os.ReadDir(tmpDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(items) != 1 || items[0].Name() != "liblitert-lm.dylib" {
+				t.Fatalf("extracted = %v, want [liblitert-lm.dylib]", items)
+			}
+			got, err := os.ReadFile(filepath.Join(tmpDir, "liblitert-lm.dylib"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(got, entries["CLiteRTLM_mac.xcframework/macos-arm64_x86_64/libCLiteRTLM_mac.dylib"]) {
+				t.Error("extracted dylib bytes do not match macOS slice")
+			}
+		})
+	}
+}
+
+func TestFetchFromGitHubRelease_SkipsIncompleteArchive(t *testing.T) {
+	auxOnlyZip := makeZipBytes(t, map[string][]byte{
+		"lib/macos_arm64/libwebgpu_dawn.dylib": bytes.Repeat([]byte("W"), 1024),
+	})
+	macFrameworkZip := makeZipBytes(t, map[string][]byte{
+		"CLiteRTLM_mac.xcframework/macos-arm64_x86_64/libCLiteRTLM_mac.dylib": bytes.Repeat([]byte("C"), 1024),
+	})
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v0.20.0/litert_lm_c_api-1.1.0.zip":
+			_, _ = w.Write(auxOnlyZip)
+		case "/v0.20.0/CLiteRTLM_mac.xcframework.zip":
+			_, _ = w.Write(macFrameworkZip)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	origURL := githubReleaseURL
+	githubReleaseURL = server.URL
+	t.Cleanup(func() { githubReleaseURL = origURL })
+
+	tmpDir := t.TempDir()
+	c := config{
+		version:  "v0.20.0",
+		dir:      tmpDir,
+		platform: "macos_arm64",
+		backend:  "cpu",
+		logf:     t.Logf,
+	}
+	if err := fetchFromGitHubRelease(context.Background(), &c); err != nil {
+		t.Fatalf("fetchFromGitHubRelease: %v", err)
+	}
+	if !hasMainLib(tmpDir, "macos_arm64") {
+		t.Fatal("expected hasMainLib to report true after fallback to CLiteRTLM_mac.xcframework.zip")
+	}
+	got, err := os.ReadFile(filepath.Join(tmpDir, "liblitert-lm.dylib"))
+	if err != nil {
+		t.Fatalf("ReadFile(liblitert-lm.dylib): %v", err)
+	}
+	if !bytes.Equal(got, bytes.Repeat([]byte("C"), 1024)) {
+		t.Error("unexpected liblitert-lm.dylib content")
+	}
+	if _, statErr := os.Stat(filepath.Join(tmpDir, "libwebgpu_dawn.dylib")); !os.IsNotExist(statErr) {
+		t.Errorf("rejected archive residue libwebgpu_dawn.dylib leaked into %s", tmpDir)
+	}
+}
+
+func TestFetchAndExtractZip_SkipsSymlinks(t *testing.T) {
+	realBytes := bytes.Repeat([]byte("R"), 1024)
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+
+	fw, err := zw.Create("lib/linux_x86_64/liblitert-lm.so")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, werr := fw.Write(realBytes); werr != nil {
+		t.Fatal(werr)
+	}
+
+	// Add a symlink entry pointing at the same target basename after the real entry.
+	symHdr := &zip.FileHeader{Name: "lib/linux_x86_64/liblitert-lm.so", Method: zip.Deflate}
+	symHdr.SetMode(os.ModeSymlink | 0o777)
+	sw, err := zw.CreateHeader(symHdr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, werr := sw.Write([]byte("liblitert-lm.so.1")); werr != nil {
+		t.Fatal(werr)
+	}
+	if err = zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(buf.Bytes())
+	}))
+	defer srv.Close()
+
+	tmpDir := t.TempDir()
+	c := config{
+		version:  "v0.20.0",
+		dir:      tmpDir,
+		platform: "linux_x86_64",
+		backend:  "cpu",
+		logf:     t.Logf,
+	}
+	if err = fetchAndExtractZip(context.Background(), &c, srv.URL+"/symlink.zip"); err != nil {
+		t.Fatalf("fetchAndExtractZip: %v", err)
+	}
+	got, err := os.ReadFile(filepath.Join(tmpDir, "liblitert-lm.so"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, realBytes) {
+		t.Fatalf("symlink entry overwrote real binary: got %q", got)
+	}
+}
+
+func TestArchiveEntryMatchesPlatform_EdgeCases(t *testing.T) {
+	tests := []struct {
+		name     string
+		platform string
+		entry    string
+		want     string
+		wantOK   bool
+	}{
+		{
+			name:     "windows backslash path",
+			platform: "windows_x86_64",
+			entry:    `.\lib\windows_x86_64\bin\litert-lm.dll`,
+			want:     "litert-lm.dll",
+			wantOK:   true,
+		},
+		{
+			name:     "wrapper dir wrong arch rejected",
+			platform: "linux_x86_64",
+			entry:    "c_api/lib/linux_arm64/liblitert-lm.so",
+			wantOK:   false,
+		},
+		{
+			name:     "wrapper dir matching arch accepted",
+			platform: "linux_x86_64",
+			entry:    "c_api/lib/linux_x86_64/liblitert-lm.so",
+			want:     "liblitert-lm.so",
+			wantOK:   true,
+		},
+		{
+			name:     "xcframework slice arch mismatch rejected",
+			platform: "macos_arm64",
+			entry:    "CLiteRTLM_mac.xcframework/macos-x86_64/libCLiteRTLM_mac.dylib",
+			wantOK:   false,
+		},
+		{
+			name:     "xcframework arm64 slice accepted",
+			platform: "macos_arm64",
+			entry:    "CLiteRTLM_mac.xcframework/macos-arm64/libCLiteRTLM_mac.dylib",
+			want:     "liblitert-lm.dylib",
+			wantOK:   true,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := archiveEntryMatchesPlatform(tc.platform, tc.entry)
+			if ok != tc.wantOK || got != tc.want {
+				t.Errorf("archiveEntryMatchesPlatform(%q, %q) = (%q, %v), want (%q, %v)",
+					tc.platform, tc.entry, got, ok, tc.want, tc.wantOK)
+			}
+		})
+	}
+}
+
+func TestPopulateFromLocalStaging_FiltersUnknownFiles(t *testing.T) {
+	hostPlatform, err := Platform()
+	if err != nil {
+		t.Skipf("Platform: %v", err)
+	}
+	stageDir := t.TempDir()
+	unrelatedName := "unrelated_homebrew.so"
+	if hostPlatform == "windows_x86_64" {
+		unrelatedName = "unrelated_system.dll"
+	}
+	if err := os.WriteFile(filepath.Join(stageDir, unrelatedName), bytes.Repeat([]byte("U"), 1024), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	knownName := "libLiteRt.so"
+	switch hostPlatform {
+	case "windows_x86_64":
+		knownName = "libLiteRt.dll"
+	case "macos_arm64", "macos_x86_64":
+		knownName = "libLiteRt.dylib"
+	}
+	if err := os.WriteFile(filepath.Join(stageDir, knownName), bytes.Repeat([]byte("L"), 1024), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(loader.EnvVar, stageDir)
+
+	destDir := t.TempDir()
+	populateFromLocalStaging(&config{dir: destDir, platform: hostPlatform})
+
+	if _, err := os.Stat(filepath.Join(destDir, unrelatedName)); !os.IsNotExist(err) {
+		t.Errorf("unrelated file %s should not be copied from local staging", unrelatedName)
+	}
+	if _, err := os.Stat(filepath.Join(destDir, knownName)); err != nil {
+		t.Errorf("known LiteRT lib %s should be copied: %v", knownName, err)
+	}
+
+	// Cross-platform target must never copy host binaries.
+	crossDir := t.TempDir()
+	crossPlatform := "linux_arm64"
+	if hostPlatform == "linux_arm64" {
+		crossPlatform = "windows_x86_64"
+	}
+	populateFromLocalStaging(&config{dir: crossDir, platform: crossPlatform})
+	items, _ := os.ReadDir(crossDir)
+	if len(items) != 0 {
+		t.Errorf("cross-platform staging copied unexpected files: %v", items)
+	}
+}
+
+func TestFetch_NilOptionAndNilLogfSafe(t *testing.T) {
+	p, err := Platform()
+	if err != nil {
+		t.Skipf("Platform: %v", err)
+	}
+	dir := t.TempDir()
+	if err = os.WriteFile(filepath.Join(dir, unifiedLibFilename(p)), bytes.Repeat([]byte("B"), 1024), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if p == "windows_x86_64" {
+		// Pre-populate DXC so test stays offline.
+		for _, n := range []string{"dxcompiler.dll", "dxil.dll"} {
+			if werr := os.WriteFile(filepath.Join(dir, n), bytes.Repeat([]byte("D"), 1024), 0o755); werr != nil {
+				t.Fatal(werr)
+			}
+		}
+	}
+	got, err := Fetch(context.Background(), nil, WithDir(dir), WithLogf(nil))
+	if err != nil {
+		t.Fatalf("Fetch with nil Option/Logf failed: %v", err)
+	}
+	if got != dir {
+		t.Errorf("got dir %q, want %q", got, dir)
 	}
 }

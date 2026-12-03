@@ -1,12 +1,14 @@
 package litertlm
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 )
 
 // GenerateData[T] / GenerateDataMulti[T] route structured output
@@ -19,16 +21,11 @@ import (
 // chat construction failed, or the model declined to call the tool)
 // the function falls through to a prompt-engineered fallback that
 // augments the prompt with a JSON-shape instruction, generates, and
-// runs extractJSON over the response.
-//
-// The C API does not currently expose a constrained-decoding schema
-// delivery symbol (only the boolean toggle), so the strict-parse
-// guarantee comes from the tool-call protocol, not from
-// constrained-decoding at the runtime layer.
+// runs extractJSONForType over the response.
 
-// defaultSchemaInstruction is a Printf format string with one %s
-// placeholder for the shape hint, used by the fallback path. Imperative
-// and short; explicitly forbids markdown fences.
+// defaultSchemaInstruction is a template with one %s placeholder for
+// the shape hint, used by the fallback path. Imperative and short;
+// explicitly forbids markdown fences.
 const defaultSchemaInstruction = "Respond with valid JSON only — no commentary, no markdown fences.\n" +
 	"The output must match this shape:\n%s"
 
@@ -60,7 +57,17 @@ func GenerateDataMulti[T any](ctx context.Context, c *Client, parts []Part, opts
 	if c == nil {
 		return nil, fmt.Errorf("litertlm: GenerateDataMulti: nil client")
 	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	t := reflect.TypeFor[T]()
+	shape, err := shapeOf(t)
+	if err != nil {
+		return nil, fmt.Errorf("litertlm: GenerateDataMulti: %w", err)
+	}
+
 	cfg := resolveRuntimeConfig(opts)
+	augmentedParts := injectSchema(parts, formatSchemaInstruction(cfg.schemaInstruction, shape))
 
 	var lastErr error
 	for attempt := 1; attempt <= 1+cfg.retries; attempt++ {
@@ -68,24 +75,31 @@ func GenerateDataMulti[T any](ctx context.Context, c *Client, parts []Part, opts
 			return nil, cerr
 		}
 
-		if result := tryCaptureToolSilent[T](ctx, c, parts); result != nil {
+		if result := tryCaptureToolSilent[T](ctx, c, parts, opts); result != nil {
 			return result, nil
 		}
 		if cerr := ctx.Err(); cerr != nil {
 			return nil, cerr
 		}
 
-		result, err := generateDataPromptEngineered[T](ctx, c, parts, cfg, attempt)
+		result, err := generateDataPromptEngineered[T](ctx, c, t, augmentedParts, cfg, attempt)
 		if err == nil {
 			return result, nil
 		}
-		var gdErr *GenerateDataError
-		if errors.As(err, &gdErr) && gdErr.Phase == "generate" {
+		if gdErr, ok := errors.AsType[*GenerateDataError](err); ok && gdErr.Phase == "generate" {
 			return nil, err
 		}
 		lastErr = err
 	}
 	return nil, lastErr
+}
+
+func formatSchemaInstruction(instruction, shape string) string {
+	instruction = cmp.Or(instruction, defaultSchemaInstruction)
+	if strings.Contains(instruction, "%s") {
+		return strings.Replace(instruction, "%s", shape, 1)
+	}
+	return instruction + "\n" + shape
 }
 
 // tryCaptureToolSilent runs the synthesized-tool capture path for T.
@@ -94,7 +108,7 @@ func GenerateDataMulti[T any](ctx context.Context, c *Client, parts []Part, opts
 // model declining to call the tool) are silent so the caller can fall
 // through to the prompt-engineered path. ctx cancellation is observed
 // via the caller's subsequent ctx.Err() check.
-func tryCaptureToolSilent[T any](ctx context.Context, c *Client, parts []Part) *T {
+func tryCaptureToolSilent[T any](ctx context.Context, c *Client, parts []Part, opts []RuntimeOption) *T {
 	tool, err := getOrSynthesizeCaptureTool[T](c)
 	if err != nil {
 		return nil
@@ -109,32 +123,19 @@ func tryCaptureToolSilent[T any](ctx context.Context, c *Client, parts []Part) *
 	}
 	defer func() { _ = chat.Close() }()
 
-	if _, err := chat.SendMulti(callCtx, augmentForToolUse(parts)); err != nil {
+	if _, err := chat.SendMulti(callCtx, augmentForToolUse(parts), opts...); err != nil {
 		return nil
 	}
 	return captured
 }
 
-// generateDataPromptEngineered is the fallback: augment the prompt
-// with a JSON-shape instruction, generate, and tolerantly parse the
-// response. attempt is 1-indexed and used solely for error reporting;
-// the outer retry loop in GenerateDataMulti drives iteration.
+// generateDataPromptEngineered is the fallback: generate from the
+// schema-augmented prompt and tolerantly parse the response. attempt is
+// 1-indexed and used solely for error reporting; the outer retry loop
+// in GenerateDataMulti drives iteration.
 func generateDataPromptEngineered[T any](
-	ctx context.Context, c *Client, parts []Part, cfg runtimeConfig, attempt int,
+	ctx context.Context, c *Client, t reflect.Type, augmentedParts []Part, cfg runtimeConfig, attempt int,
 ) (*T, error) {
-	t := reflect.TypeFor[T]()
-	shape, err := shapeOf(t)
-	if err != nil {
-		return nil, fmt.Errorf("litertlm: GenerateDataMulti: %w", err)
-	}
-
-	instruction := cfg.schemaInstruction
-	if instruction == "" {
-		instruction = defaultSchemaInstruction
-	}
-	augmentedParts := injectSchema(parts, fmt.Sprintf(instruction, shape))
-	wantArray := isArrayType(t)
-
 	text, err := c.generateMulti(ctx, augmentedParts, cfg)
 	if err != nil {
 		return nil, &GenerateDataError{
@@ -144,7 +145,7 @@ func generateDataPromptEngineered[T any](
 		}
 	}
 
-	extracted, err := extractJSON(text, wantArray)
+	extracted, err := extractJSONForType(text, t)
 	if err != nil {
 		return nil, &GenerateDataError{
 			Phase:    "parse",

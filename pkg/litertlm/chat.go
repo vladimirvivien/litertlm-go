@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"iter"
+	"maps"
 	"slices"
 	"sync"
 )
@@ -121,7 +122,8 @@ type Chat struct {
 	cfg  ConversationConfig
 	conv Conversation
 
-	mu             sync.Mutex
+	mu             sync.RWMutex
+	inFlight       sync.WaitGroup
 	closed         bool
 	tools          map[string]ToolDefinition
 	maxToolHops    int
@@ -139,13 +141,15 @@ type chatBuildSpec struct {
 // NewChat creates a Chat rooted in the Client's engine. Caller must Close
 // the returned Chat when done.
 func (c *Client) NewChat(ctx context.Context, opts ...ChatOption) (*Chat, error) {
-	if _, err := c.openEngine(); err != nil {
+	if err := c.withEngine(func(Engine) error { return nil }); err != nil {
 		return nil, err
 	}
 
 	cfg := chatConfig{}
 	for _, opt := range opts {
-		opt(&cfg)
+		if opt != nil {
+			opt(&cfg)
+		}
 	}
 
 	registry, err := buildToolRegistry(cfg.tools)
@@ -180,63 +184,68 @@ func (c *Client) NewChat(ctx context.Context, opts ...ChatOption) (*Chat, error)
 }
 
 func (c *Client) buildChat(spec chatBuildSpec) (*Chat, error) {
-	var sessionConfig SessionConfig
-	if c.cfg.defaultSampler != nil {
-		sc, err := NewSessionConfig()
+	var convCfg ConversationConfig
+	var conv Conversation
+	var singleThreaded bool
+	err := c.withEngine(func(engine Engine) (err error) {
+		var sessionConfig SessionConfig
+		if c.cfg.defaultSampler != nil {
+			var sc SessionConfig
+			sc, err = NewSessionConfig()
+			if err != nil {
+				return fmt.Errorf("litertlm: NewChat: session config: %w", err)
+			}
+			defer sc.Delete()
+			if err = sc.SetSamplerParams(*c.cfg.defaultSampler); err != nil {
+				return fmt.Errorf("litertlm: NewChat: session config: %w", err)
+			}
+			sessionConfig = sc
+		}
+
+		convCfg, err = NewConversationConfig(engine, sessionConfig,
+			spec.systemMessageJSON, spec.toolsJSON, spec.messagesJSON, spec.cfg.constrainedDecoding)
 		if err != nil {
-			return nil, fmt.Errorf("litertlm: NewChat: session config: %w", err)
+			return fmt.Errorf("litertlm: NewChat: %w", err)
 		}
-		defer sc.Delete()
-		if err = sc.SetSamplerParams(*c.cfg.defaultSampler); err != nil {
-			return nil, fmt.Errorf("litertlm: NewChat: session config: %w", err)
-		}
-		sessionConfig = sc
-	}
+		defer func() {
+			if err != nil {
+				convCfg.Delete()
+			}
+		}()
 
-	engine, err := c.openEngine()
+		if spec.cfg.promptTemplate != "" {
+			if err = convCfg.SetPromptTemplate(spec.cfg.promptTemplate); err != nil {
+				return fmt.Errorf("litertlm: NewChat: %w", err)
+			}
+		}
+		if spec.cfg.constraintProvider != nil {
+			if err = convCfg.SetConstraintProvider(*spec.cfg.constraintProvider); err != nil {
+				return fmt.Errorf("litertlm: NewChat: %w", err)
+			}
+		}
+		if spec.cfg.thinking != nil {
+			if err = convCfg.SetThinkingConfig(*spec.cfg.thinking); err != nil {
+				return fmt.Errorf("litertlm: NewChat: %w", err)
+			}
+		}
+		if err = convCfg.SetExtraContext(spec.cfg.extraContextJSON); err != nil {
+			return fmt.Errorf("litertlm: NewChat: %w", err)
+		}
+		if spec.cfg.filterChannelContentFromKVCache != nil {
+			if err = convCfg.SetFilterChannelContentFromKVCache(*spec.cfg.filterChannelContentFromKVCache); err != nil {
+				return fmt.Errorf("litertlm: NewChat: %w", err)
+			}
+		}
+
+		conv, err = engine.NewConversation(convCfg)
+		if err != nil {
+			return fmt.Errorf("litertlm: NewChat: %w", err)
+		}
+		singleThreaded = c.singleThreaded()
+		return nil
+	})
 	if err != nil {
-		return nil, fmt.Errorf("litertlm: NewChat: %w", err)
-	}
-
-	convCfg, err := NewConversationConfig(engine, sessionConfig,
-		spec.systemMessageJSON, spec.toolsJSON, spec.messagesJSON, spec.cfg.constrainedDecoding)
-	if err != nil {
-		return nil, fmt.Errorf("litertlm: NewChat: %w", err)
-	}
-
-	if spec.cfg.promptTemplate != "" {
-		if err = convCfg.SetPromptTemplate(spec.cfg.promptTemplate); err != nil {
-			convCfg.Delete()
-			return nil, fmt.Errorf("litertlm: NewChat: %w", err)
-		}
-	}
-	if spec.cfg.constraintProvider != nil {
-		if err = convCfg.SetConstraintProvider(*spec.cfg.constraintProvider); err != nil {
-			convCfg.Delete()
-			return nil, fmt.Errorf("litertlm: NewChat: %w", err)
-		}
-	}
-	if spec.cfg.thinking != nil {
-		if err = convCfg.SetThinkingConfig(*spec.cfg.thinking); err != nil {
-			convCfg.Delete()
-			return nil, fmt.Errorf("litertlm: NewChat: %w", err)
-		}
-	}
-	if err = convCfg.SetExtraContext(spec.cfg.extraContextJSON); err != nil {
-		convCfg.Delete()
-		return nil, fmt.Errorf("litertlm: NewChat: %w", err)
-	}
-	if spec.cfg.filterChannelContentFromKVCache != nil {
-		if err = convCfg.SetFilterChannelContentFromKVCache(*spec.cfg.filterChannelContentFromKVCache); err != nil {
-			convCfg.Delete()
-			return nil, fmt.Errorf("litertlm: NewChat: %w", err)
-		}
-	}
-
-	conv, err := engine.NewConversation(convCfg)
-	if err != nil {
-		convCfg.Delete()
-		return nil, fmt.Errorf("litertlm: NewChat: %w", err)
+		return nil, err
 	}
 
 	return &Chat{
@@ -244,7 +253,7 @@ func (c *Client) buildChat(spec chatBuildSpec) (*Chat, error) {
 		conv:           conv,
 		tools:          spec.registry,
 		maxToolHops:    spec.cfg.maxToolHops,
-		singleThreaded: c.singleThreaded(),
+		singleThreaded: singleThreaded,
 	}, nil
 }
 
@@ -263,51 +272,77 @@ func buildToolRegistry(defs []ToolDefinition) (map[string]ToolDefinition, error)
 	return registry, nil
 }
 
-// Close releases the underlying Conversation and ConversationConfig.
-// Safe to call multiple times.
+// Close cancels any in-flight work, waits for active calls to return, and
+// releases the underlying Conversation and ConversationConfig.
+// Safe to call multiple times or concurrently.
 func (ch *Chat) Close() error {
+	if ch == nil {
+		return nil
+	}
 	ch.mu.Lock()
-	defer ch.mu.Unlock()
 	if ch.closed {
+		ch.mu.Unlock()
 		return nil
 	}
 	ch.closed = true
-	ch.conv.Delete()
-	ch.cfg.Delete()
+	conv := ch.conv
+	cfg := ch.cfg
 	ch.conv = 0
 	ch.cfg = 0
+	ch.mu.Unlock()
+
+	if conv != 0 {
+		conv.Cancel()
+	}
+	ch.inFlight.Wait()
+	if conv != 0 {
+		conv.Delete()
+	}
+	if cfg != 0 {
+		cfg.Delete()
+	}
 	return nil
 }
 
 // Conversation returns the underlying Conversation handle, or 0 if closed.
 func (ch *Chat) Conversation() Conversation {
-	ch.mu.Lock()
-	defer ch.mu.Unlock()
+	if ch == nil {
+		return 0
+	}
+	ch.mu.RLock()
+	defer ch.mu.RUnlock()
 	return ch.conv
 }
 
-func (ch *Chat) openConv() (Conversation, error) {
-	ch.mu.Lock()
-	defer ch.mu.Unlock()
-	if ch.closed {
-		return 0, fmt.Errorf("litertlm: Chat is closed")
+func (ch *Chat) acquire() (Conversation, func(), error) {
+	if ch == nil {
+		return 0, nil, fmt.Errorf("litertlm: Chat is closed")
 	}
-	return ch.conv, nil
+	ch.mu.RLock()
+	if ch.closed || ch.conv == 0 {
+		ch.mu.RUnlock()
+		return 0, nil, fmt.Errorf("litertlm: Chat is closed")
+	}
+	ch.inFlight.Add(1)
+	conv := ch.conv
+	ch.mu.RUnlock()
+	return conv, ch.inFlight.Done, nil
 }
 
 // Clone returns a new Chat whose underlying Conversation mirrors ch's
 // prefilled state. ch must outlive every clone derived from it.
 func (ch *Chat) Clone() (*Chat, error) {
-	ch.mu.Lock()
-	if ch.closed {
-		ch.mu.Unlock()
-		return nil, fmt.Errorf("litertlm: Chat is closed")
+	conv, release, err := ch.acquire()
+	if err != nil {
+		return nil, err
 	}
-	conv := ch.conv
-	tools := ch.tools
+	defer release()
+
+	ch.mu.RLock()
+	tools := maps.Clone(ch.tools)
 	hops := ch.maxToolHops
 	singleThreaded := ch.singleThreaded
-	ch.mu.Unlock()
+	ch.mu.RUnlock()
 
 	clonedConv, err := conv.Clone()
 	if err != nil {
@@ -324,10 +359,11 @@ func (ch *Chat) Clone() (*Chat, error) {
 // TokenCount returns the number of tokens currently held in this Chat's
 // underlying conversation KV cache (prefill + decode).
 func (ch *Chat) TokenCount() (int, error) {
-	conv, err := ch.openConv()
+	conv, release, err := ch.acquire()
 	if err != nil {
 		return 0, err
 	}
+	defer release()
 	n, err := conv.TokenCount()
 	if err != nil {
 		return 0, fmt.Errorf("litertlm: Chat.TokenCount: %w", err)
@@ -335,18 +371,33 @@ func (ch *Chat) TokenCount() (int, error) {
 	return n, nil
 }
 
+func marshalUserTextMessage(op, message string) (string, error) {
+	raw, err := json.Marshal(struct {
+		Role    string `json:"role"`
+		Content string `json:"content"`
+	}{
+		Role:    "user",
+		Content: message,
+	})
+	if err != nil {
+		return "", fmt.Errorf("litertlm: %s: marshal: %w", op, err)
+	}
+	return string(raw), nil
+}
+
 // Send issues a user-role message and returns the assistant's Reply,
 // running any registered ManagedTool dispatch loop automatically.
 func (ch *Chat) Send(ctx context.Context, message string, opts ...RuntimeOption) (*Reply, error) {
-	conv, err := ch.openConv()
+	conv, release, err := ch.acquire()
 	if err != nil {
 		return nil, err
 	}
-	msgJSON, err := json.Marshal(map[string]string{"role": "user", "content": message})
+	defer release()
+	msgJSON, err := marshalUserTextMessage("Send", message)
 	if err != nil {
-		return nil, fmt.Errorf("litertlm: Send: marshal: %w", err)
+		return nil, err
 	}
-	return ch.send(ctx, conv, string(msgJSON), resolveRuntimeConfig(opts))
+	return ch.send(ctx, conv, msgJSON, resolveRuntimeConfig(opts))
 }
 
 type singleThreadedConv struct{ Conversation }
@@ -366,26 +417,28 @@ func (ch *Chat) streamTransport(conv Conversation) chatTransport {
 // streamed text chunks, transparently running ManagedTool dispatch hops.
 func (ch *Chat) SendStream(ctx context.Context, message string, opts ...RuntimeOption) iter.Seq2[Chunk, error] {
 	return func(yield func(Chunk, error) bool) {
-		conv, err := ch.openConv()
+		conv, release, err := ch.acquire()
 		if err != nil {
 			yield(Chunk{}, err)
 			return
 		}
-		msgJSON, err := json.Marshal(map[string]string{"role": "user", "content": message})
+		defer release()
+		msgJSON, err := marshalUserTextMessage("SendStream", message)
 		if err != nil {
-			yield(Chunk{}, fmt.Errorf("litertlm: SendStream: marshal: %w", err))
+			yield(Chunk{}, err)
 			return
 		}
-		ch.streamWithDispatch(ctx, ch.streamTransport(conv), string(msgJSON), resolveRuntimeConfig(opts), yield)
+		ch.streamWithDispatch(ctx, ch.streamTransport(conv), msgJSON, resolveRuntimeConfig(opts), yield)
 	}
 }
 
 // SendMulti issues a multimodal user-role message and returns the assistant's Reply.
 func (ch *Chat) SendMulti(ctx context.Context, parts []Part, opts ...RuntimeOption) (*Reply, error) {
-	conv, err := ch.openConv()
+	conv, release, err := ch.acquire()
 	if err != nil {
 		return nil, err
 	}
+	defer release()
 	if len(parts) == 0 {
 		return nil, fmt.Errorf("litertlm: SendMulti: empty parts")
 	}
@@ -399,11 +452,12 @@ func (ch *Chat) SendMulti(ctx context.Context, parts []Part, opts ...RuntimeOpti
 // SendMultiStream is the streaming sibling of SendMulti.
 func (ch *Chat) SendMultiStream(ctx context.Context, parts []Part, opts ...RuntimeOption) iter.Seq2[Chunk, error] {
 	return func(yield func(Chunk, error) bool) {
-		conv, err := ch.openConv()
+		conv, release, err := ch.acquire()
 		if err != nil {
 			yield(Chunk{}, err)
 			return
 		}
+		defer release()
 		if len(parts) == 0 {
 			yield(Chunk{}, fmt.Errorf("litertlm: SendMultiStream: empty parts"))
 			return
@@ -420,10 +474,11 @@ func (ch *Chat) SendMultiStream(ctx context.Context, parts []Part, opts ...Runti
 // SendToolResult sends a tool-role message back to the model with the
 // result of executing the tool named `name`.
 func (ch *Chat) SendToolResult(ctx context.Context, name string, result any, opts ...RuntimeOption) (*Reply, error) {
-	conv, err := ch.openConv()
+	conv, release, err := ch.acquire()
 	if err != nil {
 		return nil, err
 	}
+	defer release()
 	msgJSON, err := encodeToolResults([]toolResult{{name: name, response: result}})
 	if err != nil {
 		return nil, fmt.Errorf("litertlm: SendToolResult: %w", err)

@@ -289,3 +289,23 @@ strings.ReplaceAll(arg, `<|"|>`, "")
 
 **Fix.** Prefer building upstream's unified target (`//c:litert-lm`) from [`LITERTLM-BUILD.md`](https://github.com/vladimirvivien/litertlm-go/blob/main/LITERTLM-BUILD.md). For split source builds with separate plugin libraries, compile with `--define=litert_runtime_link_mode=dynamic` and ensure `$LITERTLM_LIB` contains `libLiteRt` and `libwebgpu_dawn` on `PATH` / `LD_LIBRARY_PATH`.
 
+---
+
+## `WithDebuggerEnabled(true)` fails with `ErrInvalidArgument`
+
+**Symptom.** `litertlm.New(..., litertlm.WithDebuggerEnabled(true))` fails with an invalid-argument error before loading the engine, or engine initialization fails when `cache_dir` is `:memory` / `:nocache`.
+
+**Cause.** AI Edge Debugger trace captures write JSONL and Safetensors files into `<cache_dir>/litert_lm_debugger/<session_id>/` and require a real, writable directory.
+
+**Fix.** Provide a disk path with `litertlm.WithCacheDir(dir)` alongside `litertlm.WithDebuggerEnabled(true)`.
+
+---
+
+## macOS `v0.20.0`: `litert_lm_macos_arm64.tar.gz` lacks the C-API shared library
+
+**Symptom.** Extracting `litert_lm_macos_arm64.tar.gz` from LiteRT-LM `v0.20.0` yields only `litert_lm_main`, `libwebgpu_dawn.dylib`, and `libGemmaModelConstraintProvider.dylib`, and `litertlm.Load` fails with `"litert-lm" not found`.
+
+**Cause.** Upstream's `litert_lm_macos_arm64.tar.gz` bundles the CLI binary and auxiliary plugins rather than the C-API library.
+
+**Fix.** Use `litertlm.FetchLib(ctx, "darwin", runtime.GOARCH, "")` (which extracts `CLiteRTLM_mac.xcframework.zip` and stages `liblitert-lm.dylib` automatically), or stage `libCLiteRTLM_mac.dylib` manually per [`LITERTLM-BUILD.md`](https://github.com/vladimirvivien/litertlm-go/blob/main/LITERTLM-BUILD.md).
+

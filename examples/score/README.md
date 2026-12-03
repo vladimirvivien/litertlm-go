@@ -26,31 +26,38 @@ LITERTLM_LIB=/abs/path/to/dist/lib \
     -model /abs/path/to/gemma-4-E4B-it.litertlm
 ```
 
-Override the prompt or candidate:
+Override the prompt, a single candidate, or multiple single-token candidates (C API `1.1.0+`):
 
 ```bash
 go run ./examples/score -model … \
     -prompt "The capital of Spain is" \
     -target " Madrid."
+
+# C API 1.1.0+ (LiteRT-LM v0.20.0+): score multiple single-token candidates in one step
+go run ./examples/score -model … \
+    -prompt "Pick a digit: " \
+    -targets "1,2"
 ```
 
-| Flag       | Default                             | Notes                                          |
-| ---------- | ----------------------------------- | ---------------------------------------------- |
-| `-model`   | (required)                          | Path to a `.litertlm` model.                   |
-| `-prompt`  | `"The capital of France is"`        | Prefilled context.                             |
-| `-target`  | `" Paris."`                         | Single candidate completion (engine rejects more). |
-| `-max`     | `2048`                              |                                                |
-| `-backend` | `"cpu"`                             |                                                |
-| `-lib`     | `$LITERTLM_LIB`                     |                                                |
+| Flag       | Default                             | Notes                                                                    |
+| ---------- | ----------------------------------- | ------------------------------------------------------------------------ |
+| `-model`   | (required)                          | Path to a `.litertlm` model.                                             |
+| `-prompt`  | `"The capital of France is"`        | Prefilled context.                                                       |
+| `-target`  | `" Paris."`                         | Single candidate completion (supported on all C API 1.0+ runtimes).      |
+| `-targets` | `""`                                | Comma-separated single-token candidates (overrides `-target`; C API 1.1+). |
+| `-max`     | `2048`                              |                                                                          |
+| `-backend` | `"cpu"`                             |                                                                          |
+| `-lib`     | `$LITERTLM_LIB`                     |                                                                          |
 
 ## Expected output
 
 ```
-prompt:    "The capital of France is"
-candidate: " Paris."
+prompt:     "The capital of France is"
+candidates: [" Paris."]
 [0] text=" Paris." score=-6.558003 (ok=true) tokenLen=2 (ok=true)
 ```
 
 The score is a log-probability: lower absolute magnitude indicates
-higher model probability for that completion. Re-run with different
-`-target` values to compare candidates.
+higher model probability for that completion. Compare single completions
+with `-target`, or pass comma-separated single-token candidates via `-targets`
+on C API `1.1.0+` runtimes.

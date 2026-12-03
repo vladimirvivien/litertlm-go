@@ -3,9 +3,10 @@ package litertlm
 // Handle types. Each wraps an opaque C pointer as a uintptr. The zero value
 // is null and may be tested with an ordinary `if h == 0` check.
 //
-// The types deliberately mirror the opaque struct names declared in
-// LiteRT-LM's c/engine.h so a reader moving between the C and Go layers can
-// follow the correspondence by sight.
+// The types mirror the opaque struct names declared in LiteRT-LM's C headers
+// (c/engine.h, c/conversation.h, c/embedding_engine.h, c/model_info.h,
+// c/model_sync.h) so a reader moving between the C and Go layers can follow
+// the correspondence by sight.
 
 // Engine wraps a LiteRtLmEngine* and owns a loaded model.
 type Engine uintptr

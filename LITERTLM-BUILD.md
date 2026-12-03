@@ -1,9 +1,9 @@
 # Staging & Building LiteRT-LM C Shared Libraries (Linux & macOS)
 
-`litertlm-go` loads the unified `liblitert-lm` shared library (`liblitert-lm.so` on Linux, `liblitert-lm.dylib` on macOS) targeting LiteRT-LM **v0.19.1** (C API `1.0.0`) as the default prebuilt baseline, with support for **v0.20.0** (C API `1.1.0`). Official cross-platform prebuilt shared libraries (`v0.19.1`) are distributed for Linux and macOS, alongside macOS ARM64 (`litert_lm_macos_arm64.tar.gz`) builds for `v0.20.0`.
+`litertlm-go` loads the unified `liblitert-lm` shared library (`liblitert-lm.so` on Linux, `liblitert-lm.dylib` or `libCLiteRTLM_mac.dylib` on macOS) targeting LiteRT-LM **v0.20.0** (C API `1.1.0`) on macOS and **v0.19.1** (C API `1.0.0`) as the minimum cross-platform prebuilt baseline. Official prebuilt shared libraries are distributed in `CLiteRTLM_mac.xcframework.zip` (`v0.20.0`, universal `arm64`/`x86_64` macOS C API `1.1.0`) and `litert_lm_c_api-1.0.0.zip` (`v0.19.1`, Linux and macOS C API `1.0.0`).
 
 > [!NOTE]
-> C API `1.1.0` capabilities (`ModelSync`, `WithToolChoice`, `WithSelectedSignatures`, and `WithDebuggerEnabled`) require a `v0.20.0+` runtime library. On Linux, build `//c:litert-lm` from source at tag `v0.20.0` until cross-platform prebuilt archives include `1.1.0`.
+> C API `1.1.0` capabilities (`ModelSync`, `WithToolChoice`, `WithSelectedSignatures`, and `WithDebuggerEnabled`) require a `v0.20.0+` runtime library. On macOS, `CLiteRTLM_mac.xcframework.zip` provides C API `1.1.0` directly (note `litert_lm_macos_arm64.tar.gz` only contains the CLI tool and auxiliary plugins). On Linux, build `//c:litert-lm` from source at tag `v0.20.0` (or `main`) until cross-platform prebuilt archives include `1.1.0`.
 
 ---
 
@@ -26,7 +26,9 @@ import (
 )
 
 func main() {
-    libDir, err := litertlm.FetchLib(context.Background(), runtime.GOOS, runtime.GOARCH, "v0.19.1")
+    // Passing "" automatically selects the latest prebuilt for the platform
+    // (v0.20.0 on macOS, v0.19.1 on Linux).
+    libDir, err := litertlm.FetchLib(context.Background(), runtime.GOOS, runtime.GOARCH, "")
     if err != nil {
         log.Fatalf("FetchLib failed: %v", err)
     }
@@ -36,15 +38,20 @@ func main() {
 
 ### Option B: Manual Download
 
-1. Download the C-API release archive (`litert_lm_c_api-1.0.0.zip`) or macOS archive from [LiteRT-LM Releases](https://github.com/google-ai-edge/LiteRT-LM/releases/tag/v0.19.1).
-2. Extract the platform shared library (`liblitert-lm.so` for Linux, `liblitert-lm.dylib` for macOS) into a local staging directory (e.g., `~/include/litertlm/lib`):
+1. Download the prebuilt archive for your platform:
+   * **macOS (`v0.20.0`, C API `1.1.0` universal `arm64`/`x86_64`):** `CLiteRTLM_mac.xcframework.zip` from [LiteRT-LM v0.20.0](https://github.com/google-ai-edge/LiteRT-LM/releases/tag/v0.20.0).
+   * **Linux (`v0.19.1`, C API `1.0.0`):** `litert_lm_c_api-1.0.0.zip` from [LiteRT-LM v0.19.1](https://github.com/google-ai-edge/LiteRT-LM/releases/tag/v0.19.1).
+2. Extract the platform shared library into a local staging directory (e.g., `~/include/litertlm/lib`):
    ```bash
    mkdir -p ~/include/litertlm/lib
+
+   # Linux x86_64 (v0.19.1):
    unzip litert_lm_c_api-1.0.0.zip -d /tmp/litert_lm_c_api
-   # Linux x86_64:
    cp /tmp/litert_lm_c_api/lib/linux_x86_64/liblitert-lm.so ~/include/litertlm/lib/
-   # macOS ARM64:
-   cp /tmp/litert_lm_c_api/lib/macos_arm64/liblitert-lm.dylib ~/include/litertlm/lib/
+
+   # macOS arm64 / x86_64 (v0.20.0):
+   unzip CLiteRTLM_mac.xcframework.zip -d /tmp/CLiteRTLM_mac
+   cp /tmp/CLiteRTLM_mac/CLiteRTLM_mac.xcframework/macos-arm64_x86_64/libCLiteRTLM_mac.dylib ~/include/litertlm/lib/liblitert-lm.dylib
    ```
 3. Set the environment variable:
    ```bash
@@ -99,6 +106,9 @@ Upstream provides the unified C-API target `//c:litert-lm`:
 ```bash
 bazelisk build //c:litert-lm
 ```
+
+> [!NOTE]
+> If building from exact tag `v0.20.0` on Linux with Control Flow Integrity (CFI) enabled or expecting `DT_SONAME` on `liblitert-lm.so` / `ModelSync` range-fetcher callbacks, include the post-`v0.20.0` upstream `c/model_sync.cc` (`AdaptFetcher` no-CFI) and `DT_SONAME` fixes from `main`.
 
 ### Step 3: Stage Built Binaries
 

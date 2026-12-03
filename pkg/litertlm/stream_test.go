@@ -131,3 +131,76 @@ func TestRunStream_DoubleFinalDoesNotPanic(t *testing.T) {
 		t.Errorf("got %d chunks, want 2", len(received))
 	}
 }
+
+func TestStreamTrampoline_RecoversPanic(t *testing.T) {
+	isFinalCb := purego.NewCallback(func(chunk uintptr, out *uint8) uintptr {
+		*out = 1
+		return uintptr(StatusOk)
+	})
+	noopPtrCb := purego.NewCallback(func(chunk uintptr, out **byte) uintptr {
+		*out = nil
+		return uintptr(StatusOk)
+	})
+	var cif ffi.Cif
+	if st := ffi.PrepCif(&cif, ffi.DefaultAbi, 2, &ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer); st != ffi.OK {
+		t.Fatalf("PrepCif: %v", st)
+	}
+	origFinal, origText, origErr := streamChunkIsFinalFunc, streamChunkGetTextFunc, streamChunkGetErrorFunc
+	t.Cleanup(func() {
+		streamChunkIsFinalFunc, streamChunkGetTextFunc, streamChunkGetErrorFunc = origFinal, origText, origErr
+	})
+	makeBound := func(name string, addr uintptr) *lazyFun {
+		lf := &lazyFun{name: name, ret: &ffi.TypeSint32, args: argsPtrPtr, fun: ffi.Fun{Addr: addr, Cif: &cif}}
+		lf.once.Do(func() {})
+		return lf
+	}
+	streamChunkIsFinalFunc = makeBound("is_final", isFinalCb)
+	streamChunkGetTextFunc = makeBound("get_text", noopPtrCb)
+	streamChunkGetErrorFunc = makeBound("get_err", noopPtrCb)
+
+	id := streamRegistry.Register(func(StreamChunk) { panic("boom in stream callback") })
+	defer streamRegistry.Unregister(id)
+
+	// Must not panic across C ABI boundary.
+	streamTrampoline(id, 0x10)
+}
+
+func BenchmarkStreamTrampoline(b *testing.B) {
+	isFinalCb := purego.NewCallback(func(chunk uintptr, out *uint8) uintptr {
+		*out = 0
+		return uintptr(StatusOk)
+	})
+	textBytes := append([]byte(`{"content":[{"type":"text","text":"tok"}]}`), 0)
+	textCb := purego.NewCallback(func(chunk uintptr, out **byte) uintptr {
+		*out = &textBytes[0]
+		return uintptr(StatusOk)
+	})
+	errCb := purego.NewCallback(func(chunk uintptr, out **byte) uintptr {
+		*out = nil
+		return uintptr(StatusOk)
+	})
+	var cif ffi.Cif
+	if st := ffi.PrepCif(&cif, ffi.DefaultAbi, 2, &ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer); st != ffi.OK {
+		b.Fatalf("PrepCif: %v", st)
+	}
+	origFinal, origText, origErr := streamChunkIsFinalFunc, streamChunkGetTextFunc, streamChunkGetErrorFunc
+	b.Cleanup(func() {
+		streamChunkIsFinalFunc, streamChunkGetTextFunc, streamChunkGetErrorFunc = origFinal, origText, origErr
+	})
+	makeBound := func(name string, addr uintptr) *lazyFun {
+		lf := &lazyFun{name: name, ret: &ffi.TypeSint32, args: argsPtrPtr, fun: ffi.Fun{Addr: addr, Cif: &cif}}
+		lf.once.Do(func() {})
+		return lf
+	}
+	streamChunkIsFinalFunc = makeBound("is_final", isFinalCb)
+	streamChunkGetTextFunc = makeBound("get_text", textCb)
+	streamChunkGetErrorFunc = makeBound("get_err", errCb)
+
+	id := streamRegistry.Register(func(StreamChunk) {})
+	b.Cleanup(func() { streamRegistry.Unregister(id) })
+
+	b.ReportAllocs()
+	for b.Loop() {
+		streamTrampoline(id, 0x10)
+	}
+}

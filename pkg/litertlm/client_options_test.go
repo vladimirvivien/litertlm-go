@@ -1,6 +1,8 @@
 package litertlm
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -357,5 +359,45 @@ func TestTranslateBackend(t *testing.T) {
 
 	if translateBackendPtr(nil) != nil {
 		t.Error("translateBackendPtr(nil) should return nil")
+	}
+}
+
+func TestOption_WithRetriesNegativeClamped(t *testing.T) {
+	cfg := resolveRuntimeConfig([]RuntimeOption{WithRetries(-5), nil})
+	if cfg.retries != 0 {
+		t.Errorf("WithRetries(-5) = %d, want 0", cfg.retries)
+	}
+}
+
+func TestNew_RejectsEmbeddingOnlyOptions(t *testing.T) {
+	ctx := context.Background()
+	cases := []struct {
+		name string
+		opt  Option
+	}{
+		{"vision dispatch", WithVisionDispatchLibDir("/v")},
+		{"audio dispatch", WithAudioDispatchLibDir("/a")},
+		{"max input length", WithMaxInputLength(128)},
+		{"min input length", WithMinInputLength(16)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := New(ctx, WithModel("m.litertlm"), tc.opt)
+			if !errors.Is(err, ErrInvalidArgument) {
+				t.Errorf("New(%s) err = %v, want ErrInvalidArgument", tc.name, err)
+			}
+		})
+	}
+}
+
+func TestNew_WithModelEmptyFallsBackToEnv(t *testing.T) {
+	t.Setenv(envModel, "from-env.litertlm")
+	t.Setenv(envLib, "")
+	_, err := New(context.Background(), WithLib(t.TempDir()), WithModel(""))
+	if err == nil {
+		t.Fatal("expected library load error")
+	}
+	if strings.Contains(err.Error(), "model path or raw file descriptor required") {
+		t.Errorf("WithModel(\"\") cleared env fallback instead of restoring LITERTLM_MODEL: %v", err)
 	}
 }

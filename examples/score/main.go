@@ -1,6 +1,6 @@
-// score demonstrates per-target text scoring: prefill the prompt, then
-// score one candidate completion and inspect its log-probability score
-// and tokenized length.
+// score demonstrates candidate-completion text scoring: prefill the prompt,
+// then score one candidate (C API 1.0+) or multiple single-token candidates
+// (C API 1.1.0+) and inspect log-probability scores and tokenized lengths.
 //
 // See README.md in this directory for prerequisites and usage.
 package main
@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/vladimirvivien/litertlm-go/pkg/litertlm"
 )
@@ -17,11 +18,12 @@ import (
 func main() {
 	model := flag.String("model", "", "path to .litertlm model file")
 	getModel := flag.String("get-model", "", "download model from Hugging Face or URL if set (e.g. litert-community/gemma3-1b-it-int4)")
-	getLib := flag.String("get-lib", "", "download LiteRT-LM shared library version if set (e.g. v0.19.1)")
+	getLib := flag.String("get-lib", "", "download LiteRT-LM shared library version if set (e.g. v0.20.0 or v0.19.1)")
 	backend := flag.String("backend", "cpu", "inference backend (cpu | gpu)")
 	libPath := flag.String("lib", os.Getenv("LITERTLM_LIB"), "directory holding the LiteRT-LM shared libraries (falls back to LITERTLM_LIB env)")
 	prompt := flag.String("prompt", "The capital of France is", "prefilled prompt")
-	target := flag.String("target", " Paris.", "candidate completion to score")
+	target := flag.String("target", " Paris.", "single candidate completion to score")
+	targets := flag.String("targets", "", "optional comma-separated single-token candidates (requires C API 1.1.0+)")
 	maxTokens := flag.Int("max", 2048, "max total tokens (prompt + output)")
 	flag.Parse()
 
@@ -101,17 +103,22 @@ func main() {
 		os.Exit(1)
 	}
 
-	// The CPU engine currently rejects num_targets > 1, so the slice
-	// holds exactly one candidate.
-	resp, err := session.ScoreTexts([]string{*target}, true)
+	// C API 1.0.0 accepts one multi-token candidate; C API 1.1.0+ (v0.20.0+)
+	// also accepts multiple single-token targets scored from one decode step.
+	candidates := []string{*target}
+	if *targets != "" {
+		candidates = strings.Split(*targets, ",")
+	}
+
+	resp, err := session.ScoreTexts(candidates, true)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "score: %v\n", err)
 		os.Exit(1)
 	}
 	defer resp.Delete()
 
-	fmt.Printf("prompt:    %q\n", *prompt)
-	fmt.Printf("candidate: %q\n", *target)
+	fmt.Printf("prompt:     %q\n", *prompt)
+	fmt.Printf("candidates: %q\n", candidates)
 	for i := 0; i < resp.NumCandidates(); i++ {
 		s, sok := resp.Score(i)
 		t, tok := resp.TokenLength(i)

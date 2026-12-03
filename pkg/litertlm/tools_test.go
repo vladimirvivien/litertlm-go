@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
+	"time"
 )
 
 // ---- paramsSchemaOf ------------------------------------------------------
@@ -390,5 +392,49 @@ func TestBuildToolRegistry_DuplicateName(t *testing.T) {
 func TestBuildToolRegistry_EmptyName(t *testing.T) {
 	if _, err := buildToolRegistry([]ToolDefinition{NewRawTool("", "", nil)}); err == nil {
 		t.Error("expected empty-name error")
+	}
+}
+
+func TestParamsSchemaOf_MapTimeBytesAndCloneNil(t *testing.T) {
+	type payload struct {
+		At   time.Time
+		Raw  []byte
+		Meta map[string]int
+	}
+	schema, err := paramsSchemaOf(reflect.TypeFor[payload]())
+	if err != nil {
+		t.Fatalf("paramsSchemaOf: %v", err)
+	}
+	props := schema["properties"].(map[string]any)
+	atSchema := props["at"].(map[string]any)
+	if atSchema["format"] != "date-time" {
+		t.Errorf("time.Time schema = %v, want format date-time", atSchema)
+	}
+	rawSchema := props["raw"].(map[string]any)
+	if rawSchema["contentEncoding"] != "base64" {
+		t.Errorf("[]byte schema = %v, want contentEncoding base64", rawSchema)
+	}
+	metaSchema := props["meta"].(map[string]any)
+	if metaSchema["type"] != "object" {
+		t.Errorf("map schema type = %v, want object", metaSchema["type"])
+	}
+
+	var nilStrs []string
+	orig := map[string]any{
+		"nilSlice":  nilStrs,
+		"nested":    []any{map[string]any{"k": "v"}},
+		"tagScores": []int{1, 2},
+	}
+	cloned := cloneJSONMap(orig)
+	cloned["nested"].([]any)[0].(map[string]any)["k"] = "mutated"
+	cloned["tagScores"].([]int)[0] = 99
+	if orig["nested"].([]any)[0].(map[string]any)["k"] != "v" {
+		t.Error("cloneJSONMap aliased nested slice/map element")
+	}
+	if orig["tagScores"].([]int)[0] != 1 {
+		t.Error("cloneJSONMap aliased []int")
+	}
+	if !slices.Equal(orig["nilSlice"].([]string), nil) || cloned["nilSlice"].([]string) != nil {
+		t.Errorf("nil slice preservation failed: got %#v", cloned["nilSlice"])
 	}
 }

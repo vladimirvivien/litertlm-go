@@ -25,7 +25,8 @@ import (
 )
 
 func main() {
-    libDir, err := litertlm.FetchLib(context.Background(), "windows", "amd64", "v0.19.1")
+    // Empty version selects the latest Windows prebuilt (v0.19.1).
+    libDir, err := litertlm.FetchLib(context.Background(), "windows", "amd64", "")
     if err != nil {
         log.Fatalf("FetchLib failed: %v", err)
     }
@@ -104,6 +105,9 @@ Upstream defines the unified C-API shared library target `//c:litert-lm`:
 $Env:MSYS_NO_PATHCONV = 1
 bazelisk --output_base=C:\bzl build //c:litert-lm --config=windows
 ```
+
+> [!NOTE]
+> Exact upstream tag `v0.20.0` hits an MSVC preprocessor issue in `c/engine.cc` (`#if` inside macro arguments). Use upstream `main` (which includes the MSVC fix in `c/engine.cc`) when compiling `v0.20` on Windows.
 
 ### Step 3: Stage Binaries
 

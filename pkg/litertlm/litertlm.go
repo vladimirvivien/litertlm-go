@@ -28,9 +28,11 @@
 package litertlm
 
 import (
-	"cmp"
+	"errors"
 	"fmt"
 	"os"
+	"runtime"
+	"strings"
 	"sync"
 
 	"github.com/jupiterrider/ffi"
@@ -45,6 +47,13 @@ const envLibName = "LITERTLM_LIB_NAME"
 // LiteRT-LM //c:litert-lm (liblitert-lm.so, liblitert-lm.dylib, litert-lm.dll).
 const defaultUnifiedLib = "litert-lm"
 
+// macOSFrameworkLib and macOSLegacyFrameworkLib are the shared libraries
+// distributed inside upstream's CLiteRTLM_mac / CLiteRTLM xcframework archives.
+const (
+	macOSFrameworkLib       = "CLiteRTLM_mac"
+	macOSLegacyFrameworkLib = "CLiteRTLM"
+)
+
 // libByBackend maps the backend selector to legacy pre-1.0.0 C-API shared
 // library short-names when falling back from defaultUnifiedLib.
 var libByBackend = map[string]string{
@@ -55,17 +64,30 @@ var libByBackend = map[string]string{
 	"ynnpack": "litertlm_c_cpu",
 }
 
-// optionalLibs are plugin / accelerator libraries that may accompany
+// baseOptionalLibs are plugin / accelerator libraries that may accompany
 // legacy builds. C API 1.0+ builds bundle dependencies inside liblitert-lm,
 // so absence of these libraries is ignored.
-var optionalLibs = []string{
+var baseOptionalLibs = []string{
 	"GemmaModelConstraintProvider",
 	"webgpu_dawn",
 	"LiteRt",
 	"LiteRtWebGpuAccelerator",
 	"LiteRtTopKWebGpuSampler",
-	"LiteRtMetalAccelerator", // macOS only
-	"LiteRtTopKMetalSampler", // macOS only
+}
+
+var darwinMetalLibs = []string{
+	"LiteRtMetalAccelerator",
+	"LiteRtTopKMetalSampler",
+}
+
+func optionalLibsForOS(goos string) []string {
+	if goos == "darwin" {
+		out := make([]string, 0, len(baseOptionalLibs)+len(darwinMetalLibs))
+		out = append(out, baseOptionalLibs...)
+		out = append(out, darwinMetalLibs...)
+		return out
+	}
+	return baseOptionalLibs
 }
 
 // runtimeState holds process-wide native library, load, and API version state.
@@ -141,6 +163,18 @@ func (s *runtimeState) markLoaded(path string) LogLevel {
 	return level
 }
 
+// setPendingLogLevelIfUnloaded records level while unloaded and reports
+// whether the library was already loaded.
+func (s *runtimeState) setPendingLogLevelIfUnloaded(level LogLevel) (loaded bool) {
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	if s.loadedOnce {
+		return true
+	}
+	s.pendingLogLevel = new(level)
+	return false
+}
+
 func (s *runtimeState) apiVersion() (major, minor, patch int, ok bool) {
 	s.stateMu.RLock()
 	defer s.stateMu.RUnlock()
@@ -186,7 +220,8 @@ func LibPath() string {
 //   - path is the directory containing the libs; "" triggers a search
 //     of $LITERTLM_LIB and the platform default paths (see
 //     loader.DefaultPaths).
-//   - backend selects "cpu" or "gpu"; "" or unknown selects the unified library.
+//   - backend selects a legacy backend short-name fallback ("cpu", "gpu", "apple",
+//     "metal", "ynnpack"); the unified library ("litert-lm") is always tried first.
 //   - libName overrides the main C-API library short-name; "" falls
 //     back to $LITERTLM_LIB_NAME, then "litert-lm".
 //
@@ -207,21 +242,14 @@ func Load(path, backend, libName string) error {
 	if path == "" {
 		candidates := []string{os.Getenv(loader.EnvVar)}
 		candidates = append(candidates, loader.DefaultPaths()...)
-		searchName := cmp.Or(libName, defaultUnifiedLib)
-		found, err := loader.Find(searchName, candidates)
-		if err != nil && libName == "" {
-			if legacyFound, legacyErr := loader.Find(legacyLibName(backend), candidates); legacyErr == nil {
-				found = legacyFound
-				err = nil
-			}
-		}
-		if err != nil {
-			return err
+		found, findErr := resolveMainLibDir(candidates, mainLibCandidates(runtime.GOOS, backend, libName))
+		if findErr != nil {
+			return findErr
 		}
 		path = found
 	}
 
-	for _, name := range optionalLibs {
+	for _, name := range optionalLibsForOS(runtime.GOOS) {
 		auxLib, err := loadAuxLibrary(path, name)
 		if err == nil && name == "LiteRtTopKWebGpuSampler" {
 			if _, symErr := prepAuxSymbol(auxLib, "LiteRtTopKWebGpuSampler_UpdateConfig", &ffi.TypeVoid); symErr != nil {
@@ -242,9 +270,7 @@ func Load(path, backend, libName string) error {
 	if err != nil {
 		return err
 	}
-	if err := loadFuncsVar(mainLib); err != nil {
-		return err
-	}
+	loadFuncsVar(mainLib)
 	if rt.isRealLibraryLoaded() {
 		if err := checkAPIVersionVar(); err != nil {
 			rt.clearMainLib()
@@ -257,39 +283,57 @@ func Load(path, backend, libName string) error {
 	return nil
 }
 
-// legacyLibName returns the legacy pre-1.0.0 C-API library short-name
-// selected by backend.
-func legacyLibName(backend string) string {
-	if short, ok := libByBackend[backend]; ok {
-		return short
+// resolveMainLibDir preserves directory precedence ($LITERTLM_LIB before user
+// and system dirs) while trying preferred library candidates inside each dir.
+func resolveMainLibDir(dirs, libNames []string) (string, error) {
+	var errs []error
+	for _, dir := range dirs {
+		if dir == "" {
+			continue
+		}
+		for _, name := range libNames {
+			found, err := loader.Find(name, []string{dir})
+			if err == nil {
+				return found, nil
+			}
+			errs = append(errs, err)
+		}
 	}
-	return "litertlm_c_cpu"
+	if len(errs) == 0 {
+		return "", fmt.Errorf("loader: no candidate directories supplied for %q", libNames[0])
+	}
+	return "", errors.Join(errs...)
+}
+
+func mainLibCandidates(goos, backend, libName string) []string {
+	if libName != "" {
+		return []string{libName}
+	}
+	names := []string{defaultUnifiedLib}
+	if goos == "darwin" {
+		names = append(names, macOSFrameworkLib, macOSLegacyFrameworkLib)
+	}
+	if short, ok := libByBackend[strings.ToLower(backend)]; ok {
+		names = append(names, short)
+	} else {
+		names = append(names, "litertlm_c", "litertlm_c_cpu")
+	}
+	return names
 }
 
 // loadMainLib opens the C-API library. When libName is non-empty it
 // is used verbatim; otherwise the unified "litert-lm" library is loaded
-// first, with legacy names as a last-resort fallback.
+// first, followed by CLiteRTLM_mac/CLiteRTLM on macOS, with legacy names as a fallback.
 func loadMainLib(path, backend, libName string) (ffi.Lib, error) {
-	if libName != "" {
-		return loader.LoadLibrary(path, libName)
-	}
-	lib, err := loader.LoadLibrary(path, defaultUnifiedLib)
-	if err == nil {
-		return lib, nil
-	}
-	if short, ok := libByBackend[backend]; ok {
-		if legacyLib, lerr := loader.LoadLibrary(path, short); lerr == nil {
-			return legacyLib, nil
+	var errs []error
+	for _, name := range mainLibCandidates(runtime.GOOS, backend, libName) {
+		lib, err := loader.LoadLibrary(path, name)
+		if err == nil {
+			return lib, nil
 		}
-	} else {
-		if legacyLib, lerr := loader.LoadLibrary(path, "litertlm_c"); lerr == nil {
-			return legacyLib, nil
-		}
-		if legacyLib, lerr := loader.LoadLibrary(path, "litertlm_c_cpu"); lerr == nil {
-			return legacyLib, nil
-		}
+		errs = append(errs, err)
 	}
-	return ffi.Lib{}, err
+	return ffi.Lib{}, errors.Join(errs...)
 }
 
 // Close is a no-op retained for API symmetry: purego doesn't expose

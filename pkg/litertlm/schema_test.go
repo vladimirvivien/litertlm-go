@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 type schemaFlat struct {
@@ -185,5 +186,56 @@ func TestJSONFieldName(t *testing.T) {
 		if got := jsonFieldName(f); got != c.want {
 			t.Errorf("jsonFieldName(%s) = %q, want %q", c.field, got, c.want)
 		}
+	}
+}
+
+func TestShapeOf_TimeBytesEmbeddedAndDashLiteral(t *testing.T) {
+	type embedded struct {
+		Base     string
+		Shadowed int
+	}
+	type doc struct {
+		embedded
+		Shadowed string
+		Created  time.Time
+		Payload  []byte
+		Skipped  string `json:"-"`
+		secret   string
+	}
+	_ = doc{secret: "x"}
+	got, err := shapeOf(reflect.TypeFor[doc]())
+	if err != nil {
+		t.Fatalf("shapeOf: %v", err)
+	}
+	for _, wantSub := range []string{
+		`"base": <string>`,
+		`"shadowed": <string>`,
+		`"created": <string>`,
+		`"payload": <string>`,
+	} {
+		if !strings.Contains(got, wantSub) {
+			t.Errorf("shape %q missing %s", got, wantSub)
+		}
+	}
+	if strings.Contains(got, "skipped") || strings.Contains(got, "secret") || strings.Contains(got, `"shadowed": <number>`) {
+		t.Errorf("shape %q included skipped, unexported, or shadowed field", got)
+	}
+
+	dashLiteralType := reflect.StructOf([]reflect.StructField{{
+		Name: "DashKey",
+		Type: reflect.TypeFor[string](),
+		Tag:  `json:"-,"`,
+	}})
+	if dashShape, err := shapeOf(dashLiteralType); err != nil || dashShape != `{"-": <string>}` {
+		t.Errorf(`shapeOf(json:"-,") = (%q, %v), want ({"-": <string>}, nil)`, dashShape, err)
+	}
+
+	type deepSlice = []string
+	cur := reflect.TypeFor[deepSlice]()
+	for range 33 {
+		cur = reflect.SliceOf(cur)
+	}
+	if _, err := shapeOf(cur); err == nil {
+		t.Error("expected depth error for >32 nested slices")
 	}
 }

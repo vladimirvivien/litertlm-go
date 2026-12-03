@@ -109,6 +109,36 @@ func TestFind_ExpandsTilde(t *testing.T) {
 	}
 }
 
+func TestFind_IgnoresDirectoriesAndExpandsTildeForms(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	if runtime.GOOS == "windows" {
+		t.Setenv("USERPROFILE", home)
+	}
+
+	// A directory with the exact expected filename must not match.
+	dirWithSameName := LibraryFilename(home, "litertlm_c_cpu")
+	if err := os.MkdirAll(dirWithSameName, 0o700); err != nil {
+		t.Fatalf("mkdir fake lib dir: %v", err)
+	}
+	if _, err := Find("litertlm_c_cpu", []string{"~"}); err == nil {
+		t.Fatal("expected Find to skip directory matching library filename")
+	}
+
+	subdir := filepath.Join(home, "win-tilde")
+	if err := os.MkdirAll(subdir, 0o700); err != nil {
+		t.Fatalf("mkdir subdir: %v", err)
+	}
+	touchLib(t, subdir, "litertlm_c_cpu")
+	got, err := Find("litertlm_c_cpu", []string{`~\win-tilde`})
+	if err != nil {
+		t.Fatalf(`Find(~\win-tilde) failed: %v`, err)
+	}
+	if got != subdir {
+		t.Errorf("got %q, want %q", got, subdir)
+	}
+}
+
 // TestDefaultPaths returns a non-empty list on every supported
 // platform; sanity check the well-known entries.
 func TestDefaultPaths(t *testing.T) {

@@ -20,24 +20,45 @@ type captureKey[T any] struct{}
 var errCaptureToolUnsuitable = errors.New("litertlm: capture tool unsuitable for type")
 
 // captureToolName returns a deterministic, reserved-prefixed tool name
-// derived from T's reflect.Type.String(). The hash is FNV-1a 64-bit;
-// the name is short, alphanumeric, and stable across runs.
+// derived from T's package path and reflect.Type.String(). The hash is FNV-1a
+// 64-bit; short, alphanumeric, stable across runs, and distinct across packages.
 func captureToolName[T any]() string {
+	return captureToolNameForType(reflect.TypeFor[T]())
+}
+
+func captureToolNameForType(t reflect.Type) string {
+	base := t
+	for base.Kind() == reflect.Pointer {
+		base = base.Elem()
+	}
 	h := fnv.New64a()
-	h.Write([]byte(reflect.TypeFor[T]().String()))
+	h.Write([]byte(base.PkgPath()))
+	h.Write([]byte{0})
+	h.Write([]byte(t.String()))
 	return fmt.Sprintf("%scapture_%016x", reservedToolNamePrefix, h.Sum64())
 }
 
 // captureDescription is the model-facing tool description. The wording
 // is a direct instruction so the model invokes the tool exactly once
 // with the structured value as its arguments.
-func captureDescription[T any]() string {
+func captureDescription(t reflect.Type) string {
 	return fmt.Sprintf(
 		"Deliver the requested structured value as the arguments to this tool. "+
 			"Call this tool exactly once. Do not call any other tool. "+
 			"Do not emit any text outside the tool call. "+
 			"The arguments object conforms to the JSON-Schema for type %s.",
-		reflect.TypeFor[T]().String())
+		t.String())
+}
+
+func lookupCaptureTool[T any](c *Client, t reflect.Type, name string) (*ManagedTool[T, struct{}], error) {
+	if existing, ok := c.captureTools[t]; ok {
+		typed, ok := existing.(*ManagedTool[T, struct{}])
+		if !ok {
+			return nil, fmt.Errorf("litertlm: capture tool slot %q occupied by incompatible type", name)
+		}
+		return typed, nil
+	}
+	return nil, nil
 }
 
 // getOrSynthesizeCaptureTool returns the cached capture tool for T,
@@ -55,51 +76,40 @@ func getOrSynthesizeCaptureTool[T any](c *Client) (*ManagedTool[T, struct{}], er
 	}
 
 	t := reflect.TypeFor[T]()
-	for t.Kind() == reflect.Pointer {
-		t = t.Elem()
-	}
-	if t.Kind() != reflect.Struct {
-		return nil, fmt.Errorf("%w: %s", errCaptureToolUnsuitable, reflect.TypeFor[T]().String())
-	}
-
-	name := captureToolName[T]()
-
-	c.mu.Lock()
-	if existing, ok := c.tools[name]; ok {
-		c.mu.Unlock()
-		typed, ok := existing.(*ManagedTool[T, struct{}])
-		if !ok {
-			return nil, fmt.Errorf("litertlm: capture tool slot %q occupied by incompatible type", name)
-		}
-		return typed, nil
-	}
-	c.mu.Unlock()
-
-	params, err := paramsSchemaOf(reflect.TypeFor[T]())
+	params, err := paramsSchemaOf(t)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %s: %w", errCaptureToolUnsuitable, reflect.TypeFor[T]().String(), err)
+		return nil, fmt.Errorf("%w: %s: %w", errCaptureToolUnsuitable, t.String(), err)
+	}
+
+	name := captureToolNameForType(t)
+
+	c.toolsMu.Lock()
+	typed, err := lookupCaptureTool[T](c, t, name)
+	c.toolsMu.Unlock()
+	if err != nil || typed != nil {
+		return typed, err
 	}
 
 	tool := &ManagedTool[T, struct{}]{
 		name:        name,
-		description: captureDescription[T](),
+		description: captureDescription(t),
 		handler:     captureHandler[T](),
 		parameters:  params,
 		errPolicy:   ToolPolicyReturnOnError,
 	}
 
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if existing, ok := c.tools[name]; ok {
-		typed, ok := existing.(*ManagedTool[T, struct{}])
-		if !ok {
-			return nil, fmt.Errorf("litertlm: capture tool slot %q occupied by incompatible type", name)
-		}
-		return typed, nil
+	c.toolsMu.Lock()
+	defer c.toolsMu.Unlock()
+	if typed, err := lookupCaptureTool[T](c, t, name); err != nil || typed != nil {
+		return typed, err
+	}
+	if c.captureTools == nil {
+		c.captureTools = map[reflect.Type]ToolDefinition{}
 	}
 	if c.tools == nil {
 		c.tools = map[string]ToolDefinition{}
 	}
+	c.captureTools[t] = tool
 	c.tools[name] = tool
 	return tool, nil
 }

@@ -9,7 +9,7 @@ func TestResponse_Accessors(t *testing.T) {
 	empty := &Response{}
 	checkEmptyResponse(t, empty, "empty")
 
-	r := newTextResponse("hello")
+	r := newTextResponse("hello", nil)
 	if r.Text() != "hello" {
 		t.Errorf("Text = %q, want hello", r.Text())
 	}

@@ -91,7 +91,8 @@ func WithLibName(name string) Option { return func(c *clientConfig) { c.libName 
 // falls back to LITERTLM_MODEL.
 func WithModel(path string) Option { return func(c *clientConfig) { c.modelPath = path } }
 
-// WithBackend selects the inference backend ("cpu" or "gpu"). Default is "cpu".
+// WithBackend selects the inference backend ("cpu", "gpu", "npu", "apple",
+// "metal", or "ynnpack"). Default is "cpu".
 func WithBackend(b string) Option { return func(c *clientConfig) { c.backend = b } }
 
 // WithVisionBackend selects an optional vision backend. Empty leaves unset.
@@ -284,11 +285,17 @@ func WithSampler(p SamplerParams) RuntimeOption {
 }
 
 // WithRetries caps the number of retry attempts after a parse failure in GenerateData.
+// Negative values are clamped to 0.
 func WithRetries(n int) RuntimeOption {
+	if n < 0 {
+		n = 0
+	}
 	return func(c *runtimeConfig) { c.retries = n }
 }
 
 // WithSchemaInstruction overrides the default schema instruction in GenerateData.
+// If s contains "%s", it is replaced with the inferred JSON shape hint;
+// otherwise the shape hint is appended on a new line.
 func WithSchemaInstruction(s string) RuntimeOption {
 	return func(c *runtimeConfig) { c.schemaInstruction = s }
 }
@@ -338,7 +345,7 @@ func WithNoRepeatNgram(cfg NoRepeatNgramConfig) RuntimeOption {
 }
 
 // WithSuppressTokens bans the specified token IDs from being sampled for a single turn.
-func WithSuppressTokens(tokenIDs ...int) RuntimeOption {
+func WithSuppressTokens(tokenIDs ...int32) RuntimeOption {
 	cloned := slices.Clone(tokenIDs)
 	return func(c *runtimeConfig) {
 		c.suppressTokens = &SuppressTokensConfig{TokenIDs: cloned}

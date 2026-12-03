@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
+	"github.com/jupiterrider/ffi"
 
 	"github.com/vladimirvivien/litertlm-go/internal/cstr"
 )
@@ -62,35 +64,57 @@ var (
 	streamOnce      sync.Once
 	streamTrampAddr uintptr
 	streamRegistry  callbackRegistry[func(StreamChunk)]
+	streamFramePool = sync.Pool{
+		New: func() any {
+			f := &streamChunkFrame{}
+			f.isFinalPtr = &f.isFinal
+			f.textOutPtr = &f.textPtr
+			f.errOutPtr = &f.errPtr
+			return f
+		},
+	}
 )
+
+type streamChunkFrame struct {
+	chunk      uintptr
+	isFinal    uint8
+	isFinalPtr *uint8
+	textPtr    *byte
+	textOutPtr **byte
+	errPtr     *byte
+	errOutPtr  **byte
+	wide       ffi.Arg
+	args       [2]unsafe.Pointer
+}
 
 // streamTrampoline matches LiteRtLmStreamCallback:
 // void (*)(void* callback_data, const LiteRtLmStreamChunk* chunk)
 func streamTrampoline(data uintptr, chunk uintptr) uintptr {
+	defer func() { _ = recover() }()
 	cb, ok := streamRegistry.Lookup(data)
 	if !ok || cb == nil || chunk == 0 {
 		return 0
 	}
 
-	var finalSt, textSt, errSt int32
-	var isFinal uint8
-	isFinalPtr := &isFinal
-	finalCallErr := streamChunkIsFinalFunc.callErr(unsafe.Pointer(&finalSt), unsafe.Pointer(&chunk), unsafe.Pointer(&isFinalPtr))
-	runtime.KeepAlive(isFinalPtr)
+	f := streamFramePool.Get().(*streamChunkFrame)
+	f.chunk = chunk
+	f.args[0] = unsafe.Pointer(&f.chunk)
 
-	var textPtr *byte
-	textOutPtr := &textPtr
-	textCallErr := streamChunkGetTextFunc.callErr(unsafe.Pointer(&textSt), unsafe.Pointer(&chunk), unsafe.Pointer(&textOutPtr))
-	runtime.KeepAlive(textOutPtr)
+	f.args[1] = unsafe.Pointer(&f.isFinalPtr)
+	finalCallErr := streamChunkIsFinalFunc.callInt32Into(&f.wide, f.args[:])
+	finalSt := int32(f.wide)
 
-	var errPtr *byte
-	errOutPtr := &errPtr
-	errCallErr := streamChunkGetErrorFunc.callErr(unsafe.Pointer(&errSt), unsafe.Pointer(&chunk), unsafe.Pointer(&errOutPtr))
-	runtime.KeepAlive(errOutPtr)
+	f.args[1] = unsafe.Pointer(&f.textOutPtr)
+	textCallErr := streamChunkGetTextFunc.callInt32Into(&f.wide, f.args[:])
+	textSt := int32(f.wide)
 
-	sc := StreamChunk{Final: finalCallErr == nil && finalSt == 0 && isFinal != 0}
-	if textCallErr == nil && textSt == 0 && textPtr != nil {
-		sc.Text = cstr.BytePtrToString(textPtr)
+	f.args[1] = unsafe.Pointer(&f.errOutPtr)
+	errCallErr := streamChunkGetErrorFunc.callInt32Into(&f.wide, f.args[:])
+	errSt := int32(f.wide)
+
+	sc := StreamChunk{Final: finalCallErr == nil && finalSt == 0 && f.isFinal != 0}
+	if textCallErr == nil && textSt == 0 && f.textPtr != nil {
+		sc.Text = cstr.BytePtrToString(f.textPtr)
 	}
 	switch {
 	case errCallErr != nil:
@@ -102,14 +126,22 @@ func streamTrampoline(data uintptr, chunk uintptr) uintptr {
 	case textCallErr != nil:
 		sc.Err = textCallErr
 		sc.Final = true
-	case errSt == 0 && errPtr != nil:
+	case errSt == 0 && f.errPtr != nil:
 		sc.Err = &CError{
 			Op:      "stream_chunk",
 			Code:    StatusUnknown,
-			Message: cstr.BytePtrToString(errPtr),
+			Message: cstr.BytePtrToString(f.errPtr),
 		}
 		sc.Final = true
 	}
+
+	runtime.KeepAlive(f)
+	f.chunk = 0
+	f.isFinal = 0
+	f.textPtr = nil
+	f.errPtr = nil
+	streamFramePool.Put(f)
+
 	cb(sc)
 	return 0
 }
@@ -124,11 +156,19 @@ func runStream(op string, cb func(StreamChunk), start func(cbAddr, cbData uintpt
 	ensureStreamTrampoline()
 	done := make(chan struct{})
 	var doneOnce sync.Once
+	var cbPanic any
 	id := streamRegistry.Register(func(sc StreamChunk) {
+		defer func() {
+			if r := recover(); r != nil {
+				cbPanic = r
+				doneOnce.Do(func() { close(done) })
+				return
+			}
+			if sc.Final {
+				doneOnce.Do(func() { close(done) })
+			}
+		}()
 		cb(sc)
-		if sc.Final {
-			doneOnce.Do(func() { close(done) })
-		}
 	})
 	defer streamRegistry.Unregister(id)
 
@@ -141,6 +181,9 @@ func runStream(op string, cb func(StreamChunk), start func(cbAddr, cbData uintpt
 
 	select {
 	case <-done:
+		if cbPanic != nil {
+			return fmt.Errorf("litertlm: %s: callback panic: %v", op, cbPanic)
+		}
 		return nil
 	case <-watchdog.C:
 		return fmt.Errorf("litertlm: %s: watchdog fired after %v", op, streamWatchdog)
@@ -151,9 +194,13 @@ func streamToChan(run func(cb func(StreamChunk)) error) <-chan StreamChunk {
 	out := make(chan StreamChunk, 16)
 	go func() {
 		defer close(out)
+		var finalSent atomic.Bool
 		if err := run(func(sc StreamChunk) {
+			if sc.Final {
+				finalSent.Store(true)
+			}
 			out <- sc
-		}); err != nil {
+		}); err != nil && !finalSent.Load() {
 			out <- StreamChunk{Final: true, Err: err}
 		}
 	}()
@@ -175,8 +222,7 @@ func (s Session) GenerateContentStream(inputs []InputData, cb func(StreamChunk))
 		return fmt.Errorf("litertlm: generate_content_stream: nil callback")
 	}
 
-	ptrs := handlePtrs(inputs)
-	inputsPtr := unsafe.Pointer(&ptrs[0])
+	inputsPtr := unsafe.Pointer(&inputs[0])
 	n := uint64(len(inputs))
 
 	err := runStream("generate_content_stream", cb, func(cbAddr, cbData uintptr) error {
@@ -188,12 +234,14 @@ func (s Session) GenerateContentStream(inputs []InputData, cb func(StreamChunk))
 			unsafe.Pointer(&cbData),
 		)
 	})
-	runtime.KeepAlive(ptrs)
+	runtime.KeepAlive(inputs)
 	return err
 }
 
 // GenerateContentStreamCh is the channel-idiomatic wrapper over
 // GenerateContentStream. The channel is closed after Final is sent.
+// Callers stopping iteration early must call Session.Cancel and drain the
+// remaining chunks from the channel until it closes.
 func (s Session) GenerateContentStreamCh(inputs []InputData) <-chan StreamChunk {
 	return streamToChan(func(cb func(StreamChunk)) error {
 		return s.GenerateContentStream(inputs, cb)
@@ -219,7 +267,8 @@ func (s Session) RunDecodeAsync(cb func(StreamChunk)) error {
 }
 
 // RunDecodeAsyncCh is the channel-idiomatic wrapper over RunDecodeAsync.
-// The returned channel closes after the Final chunk is delivered.
+// The returned channel closes after the Final chunk is delivered. Callers
+// stopping iteration early must call Session.Cancel and drain remaining chunks.
 func (s Session) RunDecodeAsyncCh() <-chan StreamChunk {
 	return streamToChan(func(cb func(StreamChunk)) error {
 		return s.RunDecodeAsync(cb)
@@ -274,6 +323,8 @@ func (c Conversation) sendMessageStream(messageJSON, extraContext string, opts O
 
 // SendMessageStreamCh is the channel variant of SendMessageStream.
 // opts carries per-call knobs; pass OptionalArgs(0) for C-side defaults.
+// Callers stopping iteration early must call Conversation.Cancel and drain
+// remaining chunks until the channel closes.
 func (c Conversation) SendMessageStreamCh(messageJSON, extraContext string, opts OptionalArgs) <-chan StreamChunk {
 	return c.sendMessageStreamCh(messageJSON, extraContext, opts, false)
 }

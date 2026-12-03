@@ -155,7 +155,9 @@ func RegisterTool[I, O any](
 
 	cfg := toolConfig{}
 	for _, opt := range opts {
-		opt(&cfg)
+		if opt != nil {
+			opt(&cfg)
+		}
 	}
 
 	tool := &ManagedTool[I, O]{
@@ -166,8 +168,8 @@ func RegisterTool[I, O any](
 		errPolicy:   cfg.policy,
 	}
 
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.toolsMu.Lock()
+	defer c.toolsMu.Unlock()
 	if c.tools == nil {
 		c.tools = map[string]ToolDefinition{}
 	}
@@ -194,6 +196,9 @@ func cloneJSONValue(v any) any {
 	case map[string]any:
 		return cloneJSONMap(x)
 	case []any:
+		if x == nil {
+			return []any(nil)
+		}
 		cp := make([]any, len(x))
 		for i, elem := range x {
 			cp[i] = cloneJSONValue(elem)
@@ -203,8 +208,54 @@ func cloneJSONValue(v any) any {
 		return slices.Clone(x)
 	case []int:
 		return slices.Clone(x)
-	default:
+	case []byte:
+		return slices.Clone(x)
+	case nil, bool, string, int, int32, int64, uint, uint32, uint64, float32, float64:
 		return v
+	default:
+		rv := reflect.ValueOf(v)
+		switch rv.Kind() {
+		case reflect.Slice:
+			if rv.IsNil() {
+				return reflect.Zero(rv.Type()).Interface()
+			}
+			cp := reflect.MakeSlice(rv.Type(), rv.Len(), rv.Len())
+			for i := range rv.Len() {
+				clonedElem := cloneJSONValue(rv.Index(i).Interface())
+				if clonedElem == nil {
+					continue
+				}
+				elemVal := reflect.ValueOf(clonedElem)
+				if elemVal.Type().AssignableTo(rv.Type().Elem()) {
+					cp.Index(i).Set(elemVal)
+				} else {
+					cp.Index(i).Set(rv.Index(i))
+				}
+			}
+			return cp.Interface()
+		case reflect.Map:
+			if rv.IsNil() {
+				return reflect.Zero(rv.Type()).Interface()
+			}
+			cp := reflect.MakeMapWithSize(rv.Type(), rv.Len())
+			iter := rv.MapRange()
+			for iter.Next() {
+				clonedVal := cloneJSONValue(iter.Value().Interface())
+				if clonedVal == nil {
+					cp.SetMapIndex(iter.Key(), reflect.Zero(rv.Type().Elem()))
+					continue
+				}
+				val := reflect.ValueOf(clonedVal)
+				if val.Type().AssignableTo(rv.Type().Elem()) {
+					cp.SetMapIndex(iter.Key(), val)
+				} else {
+					cp.SetMapIndex(iter.Key(), iter.Value())
+				}
+			}
+			return cp.Interface()
+		default:
+			return v
+		}
 	}
 }
 
@@ -213,7 +264,7 @@ func paramsSchemaOf(t reflect.Type) (map[string]any, error) {
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
-	if t.Kind() != reflect.Struct {
+	if t.Kind() != reflect.Struct || t == timeType {
 		return nil, fmt.Errorf("paramsSchemaOf: type %s must be a struct or pointer to struct", t)
 	}
 	return paramsSchemaStruct(t, 0)
@@ -224,29 +275,22 @@ func paramsSchemaStruct(t reflect.Type, depth int) (map[string]any, error) {
 		return nil, fmt.Errorf("paramsSchemaOf: type %s nests deeper than 32 levels", t)
 	}
 
-	properties := map[string]any{}
-	var required []string
+	fields := collectStructFields(t)
+	properties := make(map[string]any, len(fields))
+	required := make([]string, 0, len(fields))
 
-	for f := range t.Fields() {
-		if !f.IsExported() {
-			continue
-		}
-		name := jsonFieldName(f)
-		if name == "-" {
-			continue
-		}
-
-		fieldSchema, err := paramsSchemaForType(f.Type, depth+1)
+	for _, f := range fields {
+		fieldSchema, err := paramsSchemaForType(f.typ, depth+1)
 		if err != nil {
 			return nil, err
 		}
-		if desc := f.Tag.Get("description"); desc != "" {
-			fieldSchema["description"] = desc
+		if f.desc != "" {
+			fieldSchema["description"] = f.desc
 		}
-		properties[name] = fieldSchema
+		properties[f.name] = fieldSchema
 
-		if f.Type.Kind() != reflect.Pointer {
-			required = append(required, name)
+		if !f.optional {
+			required = append(required, f.name)
 		}
 	}
 
@@ -267,6 +311,12 @@ func paramsSchemaForType(t reflect.Type, depth int) (map[string]any, error) {
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
+	if t == timeType {
+		return map[string]any{"type": "string", "format": "date-time"}, nil
+	}
+	if isByteSliceType(t) {
+		return map[string]any{"type": "string", "contentEncoding": "base64"}, nil
+	}
 	switch t.Kind() {
 	case reflect.String:
 		return map[string]any{"type": "string"}, nil
@@ -283,8 +333,17 @@ func paramsSchemaForType(t reflect.Type, depth int) (map[string]any, error) {
 			return nil, err
 		}
 		return map[string]any{"type": "array", "items": items}, nil
+	case reflect.Map:
+		if t.Key().Kind() != reflect.String {
+			return nil, fmt.Errorf("paramsSchemaOf: map key must be string; got %s", t.Key())
+		}
+		elemSchema, err := paramsSchemaForType(t.Elem(), depth+1)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"type": "object", "additionalProperties": elemSchema}, nil
 	case reflect.Struct:
-		return paramsSchemaStruct(t, depth+1)
+		return paramsSchemaStruct(t, depth)
 	default:
 		return nil, fmt.Errorf("paramsSchemaOf: unsupported kind %s for type %s", t.Kind(), t)
 	}

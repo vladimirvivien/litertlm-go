@@ -1,6 +1,7 @@
 package modelfetch
 
 import (
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -113,7 +114,7 @@ func DefaultCacheDir() (string, error) {
 	if err != nil {
 		home, errHome := os.UserHomeDir()
 		if errHome != nil {
-			return "", err
+			return "", errors.Join(err, errHome)
 		}
 		return filepath.Join(home, ".litertlm", "models"), nil
 	}

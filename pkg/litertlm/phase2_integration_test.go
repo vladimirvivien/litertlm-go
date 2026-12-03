@@ -40,8 +40,12 @@ func TestLive_Phase2_EngineSettingsAndBenchmark(t *testing.T) {
 
 	maj, minVer, _, _ := litertlm.APIVersion()
 	sigErr := settings.SetSelectedSignatures([]string{"prefill_1024", "decode"})
-	if maj == 1 && minVer < 1 && !errors.Is(sigErr, litertlm.ErrUnimplemented) {
-		t.Errorf("SetSelectedSignatures on %d.%d = %v, want ErrUnimplemented", maj, minVer, sigErr)
+	if maj == 1 && minVer < 1 {
+		if !errors.Is(sigErr, litertlm.ErrUnimplemented) {
+			t.Errorf("SetSelectedSignatures on %d.%d = %v, want ErrUnimplemented", maj, minVer, sigErr)
+		}
+	} else if sigErr != nil {
+		t.Errorf("SetSelectedSignatures on %d.%d: %v", maj, minVer, sigErr)
 	}
 
 	lenErr := settings.SetSpeculativeDecodingConfig(litertlm.SpeculativeDecodingConfig{
@@ -54,6 +58,14 @@ func TestLive_Phase2_EngineSettingsAndBenchmark(t *testing.T) {
 		}
 	} else if lenErr != nil {
 		t.Errorf("SetSpeculativeDecodingConfig(lenience=0.25): %v", lenErr)
+	} else {
+		badLenErr := settings.SetSpeculativeDecodingConfig(litertlm.SpeculativeDecodingConfig{
+			Mode:     litertlm.SpeculativeDecodingAdaptive,
+			Lenience: 1.5,
+		})
+		if !errors.Is(badLenErr, litertlm.ErrInvalidArgument) {
+			t.Errorf("SetSpeculativeDecodingConfig(lenience=1.5) = %v, want ErrInvalidArgument", badLenErr)
+		}
 	}
 
 	client, err := litertlm.New(context.Background(),
@@ -325,8 +337,133 @@ func TestLive_Phase2_PenaltiesPromptWaitAndToolChoice(t *testing.T) {
 		litertlm.WithMaxOutputTokens(4),
 		litertlm.WithToolChoice(litertlm.ToolChoiceAuto()),
 	)
-	if maj == 1 && minVer < 1 && !errors.Is(tcErr, litertlm.ErrUnimplemented) {
-		t.Errorf("WithToolChoice on %d.%d = %v, want ErrUnimplemented", maj, minVer, tcErr)
+	if maj == 1 && minVer < 1 {
+		if !errors.Is(tcErr, litertlm.ErrUnimplemented) {
+			t.Errorf("WithToolChoice on %d.%d = %v, want ErrUnimplemented", maj, minVer, tcErr)
+		}
+		return
+	}
+
+	t.Run("CAPI11_ToolChoice", func(t *testing.T) {
+		type pingArgs struct {
+			Topic string `json:"topic" jsonschema:"description=Topic name,required"`
+		}
+		pingTool, toolErr := litertlm.RegisterTool(client, "ping_topic", "Return topic ack",
+			func(_ context.Context, a pingArgs) (map[string]string, error) {
+				return map[string]string{"ack": a.Topic}, nil
+			},
+		)
+		if toolErr != nil {
+			t.Fatalf("RegisterTool: %v", toolErr)
+		}
+		tcChat, chatErr := client.NewChat(ctx,
+			litertlm.WithConstrainedDecoding(true),
+			litertlm.WithConstraintProvider(litertlm.ConstraintProviderLLGuidance),
+			litertlm.WithTool(pingTool),
+		)
+		if chatErr != nil {
+			if strings.Contains(chatErr.Error(), "Failed to create GemmaModelConstraintProvider") {
+				t.Skipf("model %s lacks constraint provider metadata: %v", modelPath, chatErr)
+			}
+			t.Fatalf("NewChat tool choice: %v", chatErr)
+		}
+		defer func() { _ = tcChat.Close() }()
+
+		noneReply, noneErr := tcChat.Send(ctx, "Say hello.",
+			litertlm.WithMaxOutputTokens(12),
+			litertlm.WithToolChoice(litertlm.ToolChoiceNone()),
+		)
+		if noneErr != nil {
+			t.Fatalf("ToolChoiceNone Send: %v", noneErr)
+		}
+		if strings.TrimSpace(noneReply.Text()) == "" {
+			t.Error("ToolChoiceNone returned empty reply")
+		}
+
+		autoReply, autoErr := tcChat.Send(ctx, "Say goodbye.",
+			litertlm.WithMaxOutputTokens(12),
+			litertlm.WithToolChoice(litertlm.ToolChoiceAuto()),
+		)
+		if autoErr != nil {
+			t.Fatalf("ToolChoiceAuto Send: %v", autoErr)
+		}
+		if strings.TrimSpace(autoReply.Text()) == "" {
+			t.Error("ToolChoiceAuto returned empty reply")
+		}
+	})
+}
+
+func TestLive_Phase2_ScoreTexts(t *testing.T) {
+	libDir, modelPath := requireTestModel(t)
+	litertlm.SetMinLogLevel(litertlm.LogQuiet)
+	ctx := context.Background()
+
+	client, err := litertlm.New(ctx,
+		litertlm.WithLib(libDir),
+		litertlm.WithModel(modelPath),
+		litertlm.WithBackend("cpu"),
+		litertlm.WithMaxTokens(1024),
+	)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	defer func() { _ = client.Close() }()
+
+	sess, err := client.Engine().NewSession(0)
+	if err != nil {
+		t.Fatalf("NewSession: %v", err)
+	}
+	defer sess.Delete()
+
+	in, err := litertlm.NewTextInputString("Pick a digit: ")
+	if err != nil {
+		t.Fatalf("NewTextInputString: %v", err)
+	}
+	defer in.Delete()
+	if err = sess.RunPrefill([]litertlm.InputData{in}); err != nil {
+		t.Fatalf("RunPrefill: %v", err)
+	}
+	if err = sess.SaveCheckpoint("pre-score"); err != nil {
+		t.Fatalf("SaveCheckpoint: %v", err)
+	}
+
+	singleResp, err := sess.ScoreTexts([]string{"1"}, true)
+	if err != nil {
+		t.Fatalf("single-target ScoreTexts: %v", err)
+	}
+	defer singleResp.Delete()
+	if singleResp.NumCandidates() != 1 {
+		t.Fatalf("single-target NumCandidates = %d, want 1", singleResp.NumCandidates())
+	}
+	if _, ok := singleResp.Score(0); !ok {
+		t.Error("single-target Score(0) ok = false, want true")
+	}
+	if n, ok := singleResp.TokenLength(0); !ok || n <= 0 {
+		t.Errorf("single-target TokenLength(0) = (%d, %v), want (>0, true)", n, ok)
+	}
+
+	if err = sess.RewindToCheckpoint("pre-score"); err != nil {
+		t.Fatalf("RewindToCheckpoint: %v", err)
+	}
+
+	maj, minVer, _, _ := litertlm.APIVersion()
+	if maj > 1 || minVer >= 1 {
+		multiResp, multiErr := sess.ScoreTexts([]string{"1", "2"}, true)
+		if multiErr != nil {
+			t.Fatalf("multi-target single-token ScoreTexts on %d.%d: %v", maj, minVer, multiErr)
+		}
+		defer multiResp.Delete()
+		if multiResp.NumCandidates() != 2 {
+			t.Fatalf("multi-target NumCandidates = %d, want 2", multiResp.NumCandidates())
+		}
+		for i := range 2 {
+			if _, ok := multiResp.Score(i); !ok {
+				t.Errorf("multi-target Score(%d) ok = false, want true", i)
+			}
+		}
+		if err = sess.RewindToCheckpoint("pre-score"); err != nil {
+			t.Fatalf("RewindToCheckpoint after multi-target: %v", err)
+		}
 	}
 }
 
@@ -386,7 +523,7 @@ func TestLive_Phase2_Thinking(t *testing.T) {
 	defer func() { _ = client.Close() }()
 
 	chat, err := client.NewChat(ctx,
-		litertlm.WithThinking(litertlm.ThinkingConfig{Enabled: true, TokenBudget: 64}),
+		litertlm.WithThinking(litertlm.ThinkingConfig{Enabled: true, TokenBudget: 32}),
 		litertlm.WithFilterChannelContentFromKVCache(true),
 	)
 	if err != nil {
@@ -394,7 +531,7 @@ func TestLive_Phase2_Thinking(t *testing.T) {
 	}
 	defer func() { _ = chat.Close() }()
 
-	r1, err := chat.Send(ctx, "What is 2 + 2?", litertlm.WithMaxOutputTokens(48))
+	r1, err := chat.Send(ctx, "What is 2 + 2?", litertlm.WithMaxOutputTokens(128))
 	if err != nil {
 		t.Fatalf("turn 1 thinking Send: %v", err)
 	}

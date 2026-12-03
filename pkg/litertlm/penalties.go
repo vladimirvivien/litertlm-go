@@ -19,7 +19,7 @@ type NoRepeatNgramConfig struct {
 // SuppressTokensConfig guarantees the listed token IDs receive -inf logit scores
 // so they are never sampled during generation.
 type SuppressTokensConfig struct {
-	TokenIDs []int
+	TokenIDs []int32
 }
 
 type (
@@ -32,89 +32,100 @@ func (h repetitionPenaltyConfigHandle) delete() { deleteHandle(h, repetitionPena
 func (h noRepeatNgramConfigHandle) delete()     { deleteHandle(h, noRepeatNgramConfigDeleteFunc) }
 func (h suppressTokensConfigHandle) delete()    { deleteHandle(h, suppressTokensConfigDeleteFunc) }
 
-func newRepetitionPenaltyHandle(cfg RepetitionPenaltyConfig) (repetitionPenaltyConfigHandle, error) {
-	h, err := callStatusHandle[repetitionPenaltyConfigHandle](
+func newRepetitionPenaltyHandle(cfg RepetitionPenaltyConfig) (h repetitionPenaltyConfigHandle, err error) {
+	h, err = callStatusHandle[repetitionPenaltyConfigHandle](
 		repetitionPenaltyConfigCreateFunc,
 		"repetition_penalty_config_create",
 	)
 	if err != nil {
 		return 0, err
 	}
+	defer func() {
+		if err != nil {
+			h.delete()
+			h = 0
+		}
+	}()
 	if cfg.RepetitionPenalty != 0 {
 		if err = setHandleScalar(h, "repetition penalty config",
 			repetitionPenaltyConfigSetRepetitionPenaltyFunc,
 			"repetition_penalty_config_set_repetition_penalty", cfg.RepetitionPenalty); err != nil {
-			h.delete()
-			return 0, err
+			return
 		}
 	}
 	if cfg.PresencePenalty != 0 {
 		if err = setHandleScalar(h, "repetition penalty config",
 			repetitionPenaltyConfigSetPresencePenaltyFunc,
 			"repetition_penalty_config_set_presence_penalty", cfg.PresencePenalty); err != nil {
-			h.delete()
-			return 0, err
+			return
 		}
 	}
 	if cfg.FrequencyPenalty != 0 {
 		if err = setHandleScalar(h, "repetition penalty config",
 			repetitionPenaltyConfigSetFrequencyPenaltyFunc,
 			"repetition_penalty_config_set_frequency_penalty", cfg.FrequencyPenalty); err != nil {
-			h.delete()
-			return 0, err
+			return
 		}
 	}
 	if cfg.WindowSize != 0 {
 		if err = setHandleScalar(h, "repetition penalty config",
 			repetitionPenaltyConfigSetWindowSizeFunc,
 			"repetition_penalty_config_set_window_size", int32(cfg.WindowSize)); err != nil {
-			h.delete()
-			return 0, err
+			return
 		}
 	}
 	return h, nil
 }
 
-func newNoRepeatNgramHandle(cfg NoRepeatNgramConfig) (noRepeatNgramConfigHandle, error) {
-	h, err := callStatusHandle[noRepeatNgramConfigHandle](
+func newNoRepeatNgramHandle(cfg NoRepeatNgramConfig) (h noRepeatNgramConfigHandle, err error) {
+	h, err = callStatusHandle[noRepeatNgramConfigHandle](
 		noRepeatNgramConfigCreateFunc,
 		"no_repeat_ngram_config_create",
 	)
 	if err != nil {
 		return 0, err
 	}
+	defer func() {
+		if err != nil {
+			h.delete()
+			h = 0
+		}
+	}()
 	if cfg.NgramSize != 0 {
 		if err = setHandleScalar(h, "no repeat ngram config",
 			noRepeatNgramConfigSetNoRepeatNgramSizeFunc,
 			"no_repeat_ngram_config_set_no_repeat_ngram_size", int32(cfg.NgramSize)); err != nil {
-			h.delete()
-			return 0, err
+			return
 		}
 	}
 	if cfg.WindowSize != 0 {
 		if err = setHandleScalar(h, "no repeat ngram config",
 			noRepeatNgramConfigSetWindowSizeFunc,
 			"no_repeat_ngram_config_set_window_size", int32(cfg.WindowSize)); err != nil {
-			h.delete()
-			return 0, err
+			return
 		}
 	}
 	return h, nil
 }
 
-func newSuppressTokensHandle(cfg SuppressTokensConfig) (suppressTokensConfigHandle, error) {
-	h, err := callStatusHandle[suppressTokensConfigHandle](
+func newSuppressTokensHandle(cfg SuppressTokensConfig) (h suppressTokensConfigHandle, err error) {
+	h, err = callStatusHandle[suppressTokensConfigHandle](
 		suppressTokensConfigCreateFunc,
 		"suppress_tokens_config_create",
 	)
 	if err != nil {
 		return 0, err
 	}
-	if err = setHandleInt32Slice(h, "suppress tokens config",
+	defer func() {
+		if err != nil {
+			h.delete()
+			h = 0
+		}
+	}()
+	if err = setHandleInt32s(h, "suppress tokens config",
 		suppressTokensConfigSetSuppressTokensFunc,
 		"suppress_tokens_config_set_suppress_tokens", cfg.TokenIDs); err != nil {
-		h.delete()
-		return 0, err
+		return
 	}
 	return h, nil
 }

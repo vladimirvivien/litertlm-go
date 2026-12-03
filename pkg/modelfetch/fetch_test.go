@@ -492,3 +492,133 @@ func TestFetch_SHA256UppercaseAndLocalFallback(t *testing.T) {
 		t.Errorf("downloaded content = %q, want %q", got, goodData)
 	}
 }
+
+func TestResolveModelIdentifier_EdgeCasesAndTraversalRejection(t *testing.T) {
+	tests := []struct {
+		name         string
+		in           string
+		wantURL      string
+		wantFilename string
+		wantErr      bool
+	}{
+		{
+			name:         "four-part repo subpath",
+			in:           "owner/repo/sub/dir/model.litertlm",
+			wantURL:      "https://huggingface.co/owner/repo/resolve/main/sub/dir/model.litertlm",
+			wantFilename: "model.litertlm",
+		},
+		{
+			name:         "colon syntax repo subpath",
+			in:           "hf:owner/repo:sub/model.litertlm",
+			wantURL:      "https://huggingface.co/owner/repo/resolve/main/sub/model.litertlm",
+			wantFilename: "model.litertlm",
+		},
+		{
+			name:         "mixed case -Gpu variant suffix",
+			in:           "gemma-4-E4B-it-Gpu",
+			wantURL:      "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it-gpu.litertlm",
+			wantFilename: "gemma-4-E4B-it-gpu.litertlm",
+		},
+		{
+			name:         "direct URL ending in dot-dot falls back safely",
+			in:           "https://example.com/models/..",
+			wantURL:      "https://example.com/models/..",
+			wantFilename: "model.litertlm",
+		},
+		{
+			name:    "colon traversal rejected",
+			in:      "owner/repo:../../evil.litertlm",
+			wantErr: true,
+		},
+		{
+			name:    "slash traversal rejected",
+			in:      "owner/repo/../evil.litertlm",
+			wantErr: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := ResolveModelIdentifier(tc.in)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("ResolveModelIdentifier(%q) err = %v, wantErr=%v", tc.in, err, tc.wantErr)
+			}
+			if tc.wantErr {
+				return
+			}
+			if got.URL != tc.wantURL || got.Filename != tc.wantFilename {
+				t.Errorf("got (%q, %q), want (%q, %q)", got.URL, got.Filename, tc.wantURL, tc.wantFilename)
+			}
+		})
+	}
+}
+
+func TestFetch_PathTraversalAndVerifyBeforeRename(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("corrupt new payload"))
+	}))
+	defer srv.Close()
+
+	tmpDir := t.TempDir()
+	// Reject path traversal in WithFilename.
+	if _, err := Fetch(context.Background(), srv.URL+"/m.litertlm",
+		WithDir(tmpDir),
+		WithFilename("../evil.litertlm"),
+		WithHTTPClient(srv.Client()),
+	); err == nil {
+		t.Fatal("expected error for traversal WithFilename")
+	}
+
+	// Verify existing destPath is NOT overwritten when WithSkipIfExists(false) fails SHA-256.
+	existing := filepath.Join(tmpDir, "model.litertlm")
+	wantExisting := []byte("known good model bytes")
+	if err := os.WriteFile(existing, wantExisting, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wrongHex := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	if _, err := Fetch(context.Background(), srv.URL+"/model.litertlm",
+		nil,
+		WithDir(tmpDir),
+		WithSkipIfExists(false),
+		WithSHA256(wrongHex),
+		WithHTTPClient(srv.Client()),
+	); err == nil {
+		t.Fatal("expected checksum mismatch error")
+	}
+	got, err := os.ReadFile(existing)
+	if err != nil {
+		t.Fatalf("ReadFile(existing): %v", err)
+	}
+	if string(got) != string(wantExisting) {
+		t.Fatalf("existing model overwritten on failed checksum: got %q, want %q", got, wantExisting)
+	}
+}
+
+func TestFetch_FindLocalModelFallsThroughCorruptAndDirs(t *testing.T) {
+	good := []byte("good model in home")
+	sum := sha256.Sum256(good)
+	goodHex := hex.EncodeToString(sum[:])
+
+	envDir := t.TempDir()
+	// Create a directory with the exact filename in LITERTLM_MODELS_DIR.
+	if err := os.MkdirAll(filepath.Join(envDir, "target.litertlm"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("LITERTLM_MODELS_DIR", envDir)
+
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	goodPath := filepath.Join(home, "models", "target.litertlm")
+	if err := os.MkdirAll(filepath.Dir(goodPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(goodPath, good, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	got := findLocalModel("target.litertlm", goodHex)
+	if got != goodPath {
+		t.Errorf("findLocalModel = %q, want %q", got, goodPath)
+	}
+}

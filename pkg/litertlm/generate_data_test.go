@@ -171,7 +171,7 @@ func TestAugmentForToolUse_DoesNotMutateInput(t *testing.T) {
 // surface, no chat construction attempt.
 func TestTryCaptureToolSilent_UnsuitableType(t *testing.T) {
 	c := &Client{}
-	if got := tryCaptureToolSilent[[]capturePerson](context.Background(), c, []Part{Text("x")}); got != nil {
+	if got := tryCaptureToolSilent[[]capturePerson](context.Background(), c, []Part{Text("x")}, nil); got != nil {
 		t.Errorf("unsuitable T returned non-nil: %+v", got)
 	}
 	if len(c.tools) != 0 {
@@ -188,7 +188,36 @@ func TestTryCaptureToolSilent_NilClient(t *testing.T) {
 			t.Errorf("tryCaptureToolSilent panicked on nil client: %v", r)
 		}
 	}()
-	if got := tryCaptureToolSilent[capturePerson](context.Background(), nil, []Part{Text("x")}); got != nil {
+	if got := tryCaptureToolSilent[capturePerson](context.Background(), nil, []Part{Text("x")}, nil); got != nil {
 		t.Errorf("nil client returned non-nil: %+v", got)
+	}
+}
+
+func TestGenerateDataMulti_ValidationAndFormat(t *testing.T) {
+	if _, err := GenerateDataMulti[capturePerson](context.Background(), nil, []Part{Text("x")}); err == nil {
+		t.Error("expected error on nil client")
+	}
+
+	// Nil context is normalized cleanly without panic.
+	var nilCtx context.Context
+	if _, err := GenerateDataMulti[capturePerson](nilCtx, nil, []Part{Text("x")}); err == nil {
+		t.Error("expected error on nil context + nil client")
+	}
+
+	if _, err := GenerateDataMulti[chan int](context.Background(), &Client{}, []Part{Text("x")}); err == nil || !strings.Contains(err.Error(), "unsupported kind") {
+		t.Errorf("expected fail-fast unsupported kind error for chan int, got %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := GenerateDataMulti[capturePerson](ctx, &Client{closed: true}, []Part{Text("x")}, WithRetries(-3)); !errors.Is(err, context.Canceled) {
+		t.Errorf("cancelled GenerateDataMulti err = %v, want context.Canceled", err)
+	}
+
+	if got := formatSchemaInstruction("99% valid for %s", `{"a": <string>}`); got != `99% valid for {"a": <string>}` {
+		t.Errorf("formatSchemaInstruction with %% = %q", got)
+	}
+	if got := formatSchemaInstruction("JSON only", `{"a": <string>}`); got != "JSON only\n{\"a\": <string>}" {
+		t.Errorf("formatSchemaInstruction without %%s = %q", got)
 	}
 }

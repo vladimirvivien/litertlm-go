@@ -106,3 +106,21 @@ func TestAudioFromFile(t *testing.T) {
 		t.Errorf("MIME() = %q, want audio/wav", p.MIME())
 	}
 }
+
+func BenchmarkRenderPartsContent(b *testing.B) {
+	parts := []Part{
+		Text("Describe this image and audio clip."),
+		Image([]byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10}),
+		Audio([]byte("RIFF\x00\x00\x00\x00WAVEfmt ")),
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		out, err := renderPartsContent(parts)
+		if err != nil {
+			b.Fatal(err)
+		}
+		if len(out) != len(parts) {
+			b.Fatalf("len = %d", len(out))
+		}
+	}
+}

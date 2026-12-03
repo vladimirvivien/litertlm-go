@@ -32,3 +32,9 @@ func TestBytePtrFromStringNullByte(t *testing.T) {
 		t.Fatal("expected error for string containing null byte, got nil")
 	}
 }
+
+func TestBytePtrToStringNil(t *testing.T) {
+	if got := BytePtrToString(nil); got != "" {
+		t.Errorf("BytePtrToString(nil) = %q, want empty string", got)
+	}
+}

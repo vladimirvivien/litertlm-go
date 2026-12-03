@@ -8,6 +8,7 @@ package libfetch
 import (
 	"archive/tar"
 	"archive/zip"
+	"bufio"
 	"bytes"
 	"cmp"
 	"compress/gzip"
@@ -15,32 +16,60 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"hash"
 	"io"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/vladimirvivien/litertlm-go/pkg/loader"
 )
 
-// DefaultVersion is the upstream LiteRT-LM prebuilt release version.
+// DefaultVersion is the default upstream LiteRT-LM prebuilt release version
+// for platforms shipping cross-platform C API archives (Linux, Windows, Android).
 const DefaultVersion = "v0.19.1"
 
-const (
+// LatestVersion is the latest upstream LiteRT-LM release targeted by this package.
+const LatestVersion = "v0.20.0"
+
+// DefaultVersionFor returns the default upstream LiteRT-LM prebuilt release
+// version for the normalized platform identifier (e.g. "macos_arm64",
+// "linux_x86_64", "windows_x86_64").
+//
+// macOS targets default to v0.20.0 (C API 1.1.0 via CLiteRTLM_mac.xcframework.zip);
+// platforms without an official v0.20.0 C API prebuilt archive default to v0.19.1
+// (C API 1.0.0 via litert_lm_c_api-1.0.0.zip).
+func DefaultVersionFor(platform string) string {
+	switch platform {
+	case "macos_arm64", "macos_x86_64":
+		return LatestVersion
+	default:
+		return DefaultVersion
+	}
+}
+
+var (
 	githubReleaseURL = "https://github.com/google-ai-edge/LiteRT-LM/releases/download"
 	rawPrebuiltURL   = "https://raw.githubusercontent.com/google-ai-edge/LiteRT-LM"
-	dxcURL           = "https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.9.2602.24/dxc_2026_05_27.zip"
-	dxcSHA256        = "cf658aacf070d3045e31b8f1f8a696c2945f37c1095019481ef7c513368db3b4"
+)
+
+const (
+	dxcURL    = "https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.9.2602.24/dxc_2026_05_27.zip"
+	dxcSHA256 = "cf658aacf070d3045e31b8f1f8a696c2945f37c1095019481ef7c513368db3b4"
 )
 
 var lfsPrefix = []byte("version https://git-lfs.github.com/spec/v1")
 
 type config struct {
-	version  string
-	dir      string
-	platform string
-	backend  string
-	logf     func(format string, args ...any)
+	version    string
+	dir        string
+	platform   string
+	backend    string
+	httpClient *http.Client
+	logf       func(format string, args ...any)
 }
 
 // Option configures Fetch.
@@ -61,6 +90,15 @@ func WithBackend(b string) Option { return func(c *config) { c.backend = b } }
 // WithLogf configures logging callback for download progress.
 func WithLogf(f func(format string, args ...any)) Option {
 	return func(c *config) { c.logf = f }
+}
+
+// WithHTTPClient configures the HTTP client used for library downloads.
+func WithHTTPClient(client *http.Client) Option {
+	return func(c *config) {
+		if client != nil {
+			c.httpClient = client
+		}
+	}
 }
 
 // PlatformFor maps Go OS (e.g. "darwin", "linux", "windows") and architecture
@@ -94,29 +132,43 @@ func Platform() (string, error) {
 }
 
 // DefaultDir returns the local cache directory for the given version and current platform.
+// An empty version selects DefaultVersionFor the current platform.
 func DefaultDir(version string) (string, error) {
-	version = cmp.Or(version, DefaultVersion)
 	p, err := Platform()
 	if err != nil {
 		return "", err
 	}
+	return defaultDirFor(version, p)
+}
+
+func defaultDirFor(version, platform string) (string, error) {
+	version = cmp.Or(version, DefaultVersionFor(platform))
 	base, err := os.UserCacheDir()
 	if err != nil {
 		return "", fmt.Errorf("libfetch: resolve user cache dir: %w", err)
 	}
-	return filepath.Join(base, "litertlm-go", "lib", version, p), nil
+	return filepath.Join(base, "litertlm-go", "lib", version, platform), nil
 }
 
 // Fetch verifies and downloads the required shared libraries into the destination directory.
 func Fetch(ctx context.Context, opts ...Option) (string, error) {
 	c := config{
-		version: DefaultVersion,
-		backend: "cpu",
-		logf:    func(string, ...any) {},
+		backend:    "cpu",
+		httpClient: http.DefaultClient,
+		logf:       func(string, ...any) {},
 	}
 	for _, opt := range opts {
-		opt(&c)
+		if opt != nil {
+			opt(&c)
+		}
 	}
+	if c.logf == nil {
+		c.logf = func(string, ...any) {}
+	}
+	if c.httpClient == nil {
+		c.httpClient = http.DefaultClient
+	}
+	c.backend = strings.ToLower(strings.TrimSpace(c.backend))
 
 	if c.platform == "" {
 		p, err := Platform()
@@ -125,9 +177,10 @@ func Fetch(ctx context.Context, opts ...Option) (string, error) {
 		}
 		c.platform = p
 	}
+	c.version = cmp.Or(c.version, DefaultVersionFor(c.platform))
 
 	if c.dir == "" {
-		d, err := DefaultDir(c.version)
+		d, err := defaultDirFor(c.version, c.platform)
 		if err != nil {
 			return "", err
 		}
@@ -138,13 +191,13 @@ func Fetch(ctx context.Context, opts ...Option) (string, error) {
 		return "", fmt.Errorf("libfetch: create cache dir: %w", err)
 	}
 
-	if hasUnifiedLib(c.dir, c.platform) {
-		c.logf("%s: already present", unifiedLibFilename(c.platform))
+	if mainLib := findMainLib(c.dir, c.platform); mainLib != "" {
+		c.logf("%s: already present", mainLib)
 	} else {
 		if err := fetchFromGitHubRelease(ctx, &c); err != nil {
 			c.logf("github release fetch error (%v), attempting raw prebuilt assets", err)
 			if errRaw := fetchRawPrebuiltAssets(ctx, &c); errRaw != nil {
-				return "", fmt.Errorf("libfetch: download prebuilts for %s (%s): %w (fallback: %w); if this release has not published cross-platform C API archives yet, use v0.19.1 or build //c:litert-lm from source", c.version, c.platform, err, errRaw)
+				return "", fmt.Errorf("libfetch: download prebuilts for %s (%s): %w (fallback: %w); if this release has not published cross-platform C API archives yet, use %s or build //c:litert-lm from source", c.version, c.platform, err, errRaw, DefaultVersion)
 			}
 		}
 	}
@@ -178,29 +231,99 @@ func unifiedLibFilename(platform string) string {
 }
 
 func hasUnifiedLib(dir, platform string) bool {
-	name := unifiedLibFilename(platform)
+	return fileNonEmpty(dir, unifiedLibFilename(platform))
+}
+
+func findMainLib(dir, platform string) string {
+	if unified := unifiedLibFilename(platform); fileNonEmpty(dir, unified) {
+		return unified
+	}
+	var legacy []string
+	switch platform {
+	case "windows_x86_64":
+		legacy = []string{"litertlm_c.dll", "litertlm_c_cpu.dll"}
+	case "macos_arm64", "macos_x86_64":
+		legacy = []string{"libCLiteRTLM_mac.dylib", "libCLiteRTLM.dylib", "liblitertlm_c.dylib", "liblitertlm_c_cpu.dylib"}
+	case "linux_x86_64", "linux_arm64", "android_arm64", "android_x86_64":
+		legacy = []string{"liblitertlm_c.so", "liblitertlm_c_cpu.so"}
+	}
+	for _, name := range legacy {
+		if fileNonEmpty(dir, name) {
+			return name
+		}
+	}
+	return ""
+}
+
+func hasMainLib(dir, platform string) bool {
+	return findMainLib(dir, platform) != ""
+}
+
+func fileNonEmpty(dir, name string) bool {
 	if name == "" {
 		return false
 	}
 	info, err := os.Stat(filepath.Join(dir, name))
-	return err == nil && info.Size() > 512
+	return err == nil && !info.IsDir() && info.Size() > 512
+}
+
+var knownLiteRTLibPrefixes = []string{
+	"litert-lm.",
+	"liblitert-lm.",
+	"litertlm_c.",
+	"litertlm_c_cpu.",
+	"liblitertlm_c",
+	"libclitertlm",
+	"liblitert",
+	"litert",
+	"libgemmamodelconstraintprovider",
+	"gemmamodelconstraintprovider",
+	"libwebgpu_dawn",
+	"webgpu_dawn",
+}
+
+func isKnownLiteRTLib(platform, name string) bool {
+	if !isLibraryForPlatform(platform, name) {
+		return false
+	}
+	lower := strings.ToLower(name)
+	if lower == "dxcompiler.dll" || lower == "dxil.dll" {
+		return platform == "windows_x86_64"
+	}
+	for _, prefix := range knownLiteRTLibPrefixes {
+		if strings.HasPrefix(lower, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func expandHomePrefix(p string) string {
+	if !strings.HasPrefix(p, "~/") && !strings.HasPrefix(p, `~\`) {
+		return p
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return p
+	}
+	return filepath.Join(home, p[2:])
 }
 
 func populateFromLocalStaging(c *config) {
+	hostPlatform, err := Platform()
+	if err != nil || c.platform != hostPlatform {
+		return
+	}
+
 	var candidateDirs []string
-	if env := os.Getenv("LITERTLM_LIB"); env != "" {
+	if env := os.Getenv(loader.EnvVar); env != "" {
 		candidateDirs = append(candidateDirs, env)
 	}
-	if home, err := os.UserHomeDir(); err == nil {
-		candidateDirs = append(candidateDirs,
-			filepath.Join(home, "include", "litertlm", "lib"),
-			filepath.Join(home, ".litertlm", "lib"),
-		)
-	}
-	candidateDirs = append(candidateDirs, "/opt/litertlm/lib", "/usr/local/lib")
+	candidateDirs = append(candidateDirs, loader.DefaultPaths()...)
 
 	for _, dir := range candidateDirs {
-		entries, err := os.ReadDir(dir)
+		dirExpanded := expandHomePrefix(dir)
+		entries, err := os.ReadDir(dirExpanded)
 		if err != nil {
 			continue
 		}
@@ -208,7 +331,11 @@ func populateFromLocalStaging(c *config) {
 			if entry.IsDir() {
 				continue
 			}
-			dst := filepath.Join(c.dir, entry.Name())
+			name := entry.Name()
+			if !isKnownLiteRTLib(c.platform, name) {
+				continue
+			}
+			dst := filepath.Join(c.dir, name)
 			if _, statErr := os.Stat(dst); statErr == nil {
 				continue
 			}
@@ -216,7 +343,7 @@ func populateFromLocalStaging(c *config) {
 			if infoErr != nil || info.Size() <= 512 {
 				continue
 			}
-			f, openErr := os.Open(filepath.Join(dir, entry.Name()))
+			f, openErr := os.Open(filepath.Join(dirExpanded, name))
 			if openErr != nil {
 				continue
 			}
@@ -235,13 +362,7 @@ func fetchFromGitHubRelease(ctx context.Context, c *config) error {
 	}
 
 	switch c.platform {
-	case "macos_arm64":
-		candidateURLs = append(candidateURLs,
-			fmt.Sprintf("%s/%s/litert_lm_macos_arm64.tar.gz", githubReleaseURL, c.version),
-			fmt.Sprintf("%s/%s/CLiteRTLM_mac.xcframework.zip", githubReleaseURL, c.version),
-			fmt.Sprintf("%s/%s/CLiteRTLM.xcframework.zip", githubReleaseURL, c.version),
-		)
-	case "macos_x86_64":
+	case "macos_arm64", "macos_x86_64":
 		candidateURLs = append(candidateURLs,
 			fmt.Sprintf("%s/%s/CLiteRTLM_mac.xcframework.zip", githubReleaseURL, c.version),
 			fmt.Sprintf("%s/%s/CLiteRTLM.xcframework.zip", githubReleaseURL, c.version),
@@ -268,25 +389,59 @@ func fetchFromGitHubRelease(ctx context.Context, c *config) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if strings.HasSuffix(archiveURL, ".zip") {
-			if err := fetchAndExtractZip(ctx, c, archiveURL); err == nil {
-				return nil
-			} else {
-				lastErr = err
-			}
-		} else {
-			if err := fetchAndExtractTarGz(ctx, c, archiveURL); err == nil {
-				return nil
-			} else {
-				lastErr = err
-			}
+		stageDir, err := os.MkdirTemp(c.dir, ".libfetch-stage-*")
+		if err != nil {
+			return fmt.Errorf("create staging dir: %w", err)
 		}
+		staged := *c
+		staged.dir = stageDir
+
+		var fetchErr error
+		if strings.HasSuffix(archiveURL, ".zip") {
+			fetchErr = fetchAndExtractZip(ctx, &staged, archiveURL)
+		} else {
+			fetchErr = fetchAndExtractTarGz(ctx, &staged, archiveURL)
+		}
+		if fetchErr != nil {
+			_ = os.RemoveAll(stageDir)
+			lastErr = fetchErr
+			continue
+		}
+		if !hasMainLib(stageDir, c.platform) {
+			_ = os.RemoveAll(stageDir)
+			lastErr = fmt.Errorf("archive %s did not contain a LiteRT-LM C API shared library for %s", archiveURL, c.platform)
+			continue
+		}
+		if err := promoteStagedFiles(stageDir, c.dir); err != nil {
+			_ = os.RemoveAll(stageDir)
+			return err
+		}
+		_ = os.RemoveAll(stageDir)
+		return nil
 	}
 
 	if lastErr != nil {
 		return lastErr
 	}
 	return fmt.Errorf("no valid release asset found for platform %s", c.platform)
+}
+
+func promoteStagedFiles(stageDir, destDir string) error {
+	entries, err := os.ReadDir(stageDir)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		src := filepath.Join(stageDir, entry.Name())
+		dst := filepath.Join(destDir, entry.Name())
+		if err := os.Rename(src, dst); err != nil {
+			return fmt.Errorf("promote %s: %w", entry.Name(), err)
+		}
+	}
+	return nil
 }
 
 func fetchRawPrebuiltAssets(ctx context.Context, c *config) error {
@@ -299,22 +454,22 @@ func fetchRawPrebuiltAssets(ctx context.Context, c *config) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		dst := filepath.Join(c.dir, filename)
-		if _, err := os.Stat(dst); err == nil {
+		if fileNonEmpty(c.dir, filename) {
 			c.logf("%s: already present", filename)
 			continue
 		}
+		dst := filepath.Join(c.dir, filename)
 		url := fmt.Sprintf("%s/%s/prebuilt/%s/%s", rawPrebuiltURL, c.version, c.platform, filename)
 		c.logf("%s: downloading from %s", filename, url)
-		if err := downloadFileAtomic(ctx, url, dst); err != nil {
+		if err := downloadFileAtomic(ctx, c, url, dst); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func downloadFileAtomic(ctx context.Context, url, dst string) error {
-	resp, err := openHTTP(ctx, url)
+func downloadFileAtomic(ctx context.Context, c *config, url, dst string) error {
+	resp, err := openHTTP(ctx, c, url)
 	if err != nil {
 		return err
 	}
@@ -367,12 +522,12 @@ func prebuiltFilesForPlatform(platform, backend string) []string {
 }
 
 func isLibraryForPlatform(platform, name string) bool {
-	ext := strings.ToLower(filepath.Ext(name))
+	ext := strings.ToLower(path.Ext(name))
 	switch platform {
 	case "windows_x86_64":
 		return ext == ".dll"
 	case "macos_arm64", "macos_x86_64":
-		return ext == ".dylib" || strings.Contains(name, ".framework")
+		return ext == ".dylib"
 	case "linux_x86_64", "linux_arm64", "android_arm64", "android_x86_64":
 		return ext == ".so" || strings.Contains(name, ".so.")
 	default:
@@ -381,25 +536,65 @@ func isLibraryForPlatform(platform, name string) bool {
 }
 
 func archiveEntryMatchesPlatform(platform, entryName string) (string, bool) {
-	norm := strings.TrimPrefix(filepath.ToSlash(entryName), "./")
-	if strings.HasPrefix(norm, "lib/") {
-		platformPrefix := "lib/" + platform + "/"
-		if !strings.HasPrefix(norm, platformPrefix) {
+	norm := strings.ReplaceAll(entryName, "\\", "/")
+	for strings.HasPrefix(norm, "./") {
+		norm = strings.TrimPrefix(norm, "./")
+	}
+	if strings.Contains(norm, "..") {
+		for seg := range strings.SplitSeq(norm, "/") {
+			if seg == ".." {
+				return "", false
+			}
+		}
+	}
+
+	if rest, ok := strings.CutPrefix(norm, "lib/"); ok {
+		if !strings.HasPrefix(rest, platform+"/") {
+			return "", false
+		}
+	} else if _, rest, ok := strings.Cut(norm, "/lib/"); ok {
+		if !strings.HasPrefix(rest, platform+"/") {
 			return "", false
 		}
 	}
-	base := filepath.Base(norm)
-	if !isLibraryForPlatform(platform, base) {
+
+	if _, afterXCF, ok := strings.Cut(norm, ".xcframework/"); ok {
+		sliceName, _, hasSub := strings.Cut(afterXCF, "/")
+		if !hasSub || !xcframeworkSliceMatchesPlatform(platform, sliceName) {
+			return "", false
+		}
+	}
+
+	base := path.Base(norm)
+	if base == "" || base == "." || base == ".." || !isLibraryForPlatform(platform, base) {
 		return "", false
+	}
+	if (platform == "macos_arm64" || platform == "macos_x86_64") &&
+		(base == "libCLiteRTLM_mac.dylib" || base == "libCLiteRTLM.dylib") {
+		return "liblitert-lm.dylib", true
 	}
 	return base, true
 }
 
-func fetchAndExtractZip(ctx context.Context, c *config, url string) error {
-	c.logf("fetching archive %s", url)
-	tmpZip, _, err := downloadToTempFile(ctx, url, c.dir, false)
+func xcframeworkSliceMatchesPlatform(platform, sliceName string) bool {
+	switch platform {
+	case "macos_arm64":
+		return sliceName == "macos-arm64_x86_64" || sliceName == "macos-arm64"
+	case "macos_x86_64":
+		return sliceName == "macos-arm64_x86_64" || sliceName == "macos-x86_64"
+	default:
+		return false
+	}
+}
+
+func withDownloadedZip(ctx context.Context, c *config, url, expectedSHA256 string, fn func(*zip.Reader) error) error {
+	tmpZip, sumHex, err := downloadToTempFile(ctx, c, url, c.dir, expectedSHA256 != "")
 	if err != nil {
 		return err
+	}
+	if expectedSHA256 != "" && !strings.EqualFold(sumHex, expectedSHA256) {
+		_ = os.Remove(tmpZip)
+		return fmt.Errorf("libfetch: sha256 mismatch for %s", url)
 	}
 	zr, err := zip.OpenReader(tmpZip)
 	if err != nil {
@@ -411,25 +606,31 @@ func fetchAndExtractZip(ctx context.Context, c *config, url string) error {
 		_ = zr.Close()
 		_ = os.Remove(tmpZip)
 	}()
+	return fn(&zr.Reader)
+}
 
-	extracted := 0
-	for _, f := range zr.File {
-		if f.FileInfo().IsDir() {
-			continue
+func fetchAndExtractZip(ctx context.Context, c *config, url string) error {
+	c.logf("fetching archive %s", url)
+	return withDownloadedZip(ctx, c, url, "", func(zr *zip.Reader) error {
+		extracted := 0
+		for _, f := range zr.File {
+			if !f.Mode().IsRegular() {
+				continue
+			}
+			base, ok := archiveEntryMatchesPlatform(c.platform, f.Name)
+			if !ok {
+				continue
+			}
+			if err := extractZipEntry(filepath.Join(c.dir, base), f); err != nil {
+				return err
+			}
+			extracted++
 		}
-		base, ok := archiveEntryMatchesPlatform(c.platform, f.Name)
-		if !ok {
-			continue
+		if extracted == 0 {
+			return fmt.Errorf("no matching library files found in archive %s", url)
 		}
-		if err = extractZipEntry(filepath.Join(c.dir, base), f); err != nil {
-			return err
-		}
-		extracted++
-	}
-	if extracted == 0 {
-		return fmt.Errorf("no matching library files found in archive %s", url)
-	}
-	return nil
+		return nil
+	})
 }
 
 func extractZipEntry(dst string, f *zip.File) error {
@@ -443,7 +644,7 @@ func extractZipEntry(dst string, f *zip.File) error {
 
 func fetchAndExtractTarGz(ctx context.Context, c *config, url string) error {
 	c.logf("fetching archive %s", url)
-	resp, err := openHTTP(ctx, url)
+	resp, err := openHTTP(ctx, c, url)
 	if err != nil {
 		return err
 	}
@@ -486,7 +687,7 @@ func fetchDXC(ctx context.Context, c *config) error {
 	need := []string{"dxcompiler.dll", "dxil.dll"}
 	missing := false
 	for _, n := range need {
-		if _, err := os.Stat(filepath.Join(c.dir, n)); err != nil {
+		if !fileNonEmpty(c.dir, n) {
 			missing = true
 		}
 	}
@@ -495,45 +696,33 @@ func fetchDXC(ctx context.Context, c *config) error {
 		return nil
 	}
 	c.logf("dxc: downloading %s", dxcURL)
-	tmpZip, sumHex, err := downloadToTempFile(ctx, dxcURL, c.dir, true)
-	if err != nil {
-		return err
-	}
-	if !strings.EqualFold(sumHex, dxcSHA256) {
-		_ = os.Remove(tmpZip)
-		return fmt.Errorf("libfetch: dxc sha256 mismatch")
-	}
-	zr, err := zip.OpenReader(tmpZip)
-	if err != nil {
-		_ = os.Remove(tmpZip)
-		return fmt.Errorf("libfetch: open dxc zip: %w", err)
-	}
-	defer func() {
-		_ = zr.Close()
-		_ = os.Remove(tmpZip)
-	}()
-
-	for _, n := range need {
-		entry := "bin/x64/" + n
-		zf, openErr := zr.Open(entry)
-		if openErr != nil {
-			return fmt.Errorf("libfetch: dxc zip missing %s: %w", entry, openErr)
+	return withDownloadedZip(ctx, c, dxcURL, dxcSHA256, func(zr *zip.Reader) error {
+		for _, n := range need {
+			entry := "bin/x64/" + n
+			zf, openErr := zr.Open(entry)
+			if openErr != nil {
+				return fmt.Errorf("libfetch: dxc zip missing %s: %w", entry, openErr)
+			}
+			writeErr := writeReaderAtomic(filepath.Join(c.dir, n), zf)
+			_ = zf.Close()
+			if writeErr != nil {
+				return writeErr
+			}
 		}
-		writeErr := writeReaderAtomic(filepath.Join(c.dir, n), zf)
-		_ = zf.Close()
-		if writeErr != nil {
-			return writeErr
-		}
-	}
-	return nil
+		return nil
+	})
 }
 
-func openHTTP(ctx context.Context, url string) (*http.Response, error) {
+func openHTTP(ctx context.Context, c *config, url string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := http.DefaultClient.Do(req)
+	client := http.DefaultClient
+	if c != nil && c.httpClient != nil {
+		client = c.httpClient
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -544,8 +733,8 @@ func openHTTP(ctx context.Context, url string) (*http.Response, error) {
 	return resp, nil
 }
 
-func downloadToTempFile(ctx context.Context, url, dir string, verifyHash bool) (tmpPath, sumHex string, err error) {
-	resp, err := openHTTP(ctx, url)
+func downloadToTempFile(ctx context.Context, c *config, url, dir string, verifyHash bool) (tmpPath, sumHex string, err error) {
+	resp, err := openHTTP(ctx, c, url)
 	if err != nil {
 		return "", "", err
 	}
@@ -559,24 +748,33 @@ func downloadToTempFile(ctx context.Context, url, dir string, verifyHash bool) (
 	cleanup := true
 	defer func() {
 		if cleanup {
-			_ = tmp.Close()
+			if tmp != nil {
+				_ = tmp.Close()
+			}
 			_ = os.Remove(tmpPath)
 		}
 	}()
 
-	var dst io.Writer = tmp
-	h := sha256.New()
+	bw := bufio.NewWriterSize(tmp, 256*1024)
+	var dst io.Writer = bw
+	var h hash.Hash
 	if verifyHash {
-		dst = io.MultiWriter(tmp, h)
+		h = sha256.New()
+		dst = io.MultiWriter(bw, h)
 	}
 	if _, err = io.Copy(dst, resp.Body); err != nil {
 		return "", "", err
 	}
-	if err = tmp.Close(); err != nil {
+	if err = bw.Flush(); err != nil {
 		return "", "", err
 	}
+	if err = tmp.Close(); err != nil {
+		tmp = nil
+		return "", "", err
+	}
+	tmp = nil
 	cleanup = false
-	if verifyHash {
+	if h != nil {
 		sumHex = hex.EncodeToString(h.Sum(nil))
 	}
 	return tmpPath, sumHex, nil
@@ -600,26 +798,34 @@ func writeReaderAtomic(dst string, r io.Reader) error {
 	tmpPath := tmp.Name()
 	cleanup := true
 	defer func() {
-		_ = tmp.Close()
+		if tmp != nil {
+			_ = tmp.Close()
+		}
 		if cleanup {
 			_ = os.Remove(tmpPath)
 		}
 	}()
 
+	bw := bufio.NewWriterSize(tmp, 256*1024)
 	if len(head) > 0 {
-		if _, err = tmp.Write(head); err != nil {
+		if _, err = bw.Write(head); err != nil {
 			return err
 		}
 	}
-	if _, err = io.Copy(tmp, r); err != nil {
+	if _, err = io.Copy(bw, r); err != nil {
+		return err
+	}
+	if err = bw.Flush(); err != nil {
 		return err
 	}
 	if err = tmp.Chmod(0o755); err != nil {
 		return err
 	}
 	if err = tmp.Close(); err != nil {
+		tmp = nil
 		return err
 	}
+	tmp = nil
 	if err = os.Rename(tmpPath, dst); err != nil {
 		return err
 	}

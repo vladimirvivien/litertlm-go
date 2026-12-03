@@ -15,16 +15,13 @@ type (
 	detokenizeResult uintptr
 )
 
-// Tokenize splits text into the engine tokenizer's id sequence.
-// The returned slice is owned by the caller and survives any
-// subsequent engine operations.
-func (e Engine) Tokenize(text string) ([]int32, error) {
+func (e Engine) tokenizeRaw(text string) (tokenizeResult, error) {
 	if e == 0 {
-		return nil, fmt.Errorf("litertlm: engine_tokenize: invalid engine")
+		return 0, fmt.Errorf("litertlm: engine_tokenize: invalid engine")
 	}
 	textPtr, err := cstr.BytePtrFromString(text)
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
 
 	r, err := callStatusHandle[tokenizeResult](engineTokenizeFunc, "engine_tokenize",
@@ -32,6 +29,14 @@ func (e Engine) Tokenize(text string) ([]int32, error) {
 		unsafe.Pointer(&textPtr),
 	)
 	runtime.KeepAlive(textPtr)
+	return r, err
+}
+
+// Tokenize splits text into the engine tokenizer's id sequence.
+// The returned slice is owned by the caller and survives any
+// subsequent engine operations.
+func (e Engine) Tokenize(text string) ([]int32, error) {
+	r, err := e.tokenizeRaw(text)
 	if err != nil {
 		return nil, err
 	}
@@ -52,6 +57,23 @@ func (e Engine) Tokenize(text string) ([]int32, error) {
 		return nil, err
 	}
 	return copyCSlice(ptr, n), nil
+}
+
+// TokenCount returns the number of tokens produced by the engine's tokenizer
+// for text without copying the token ID slice into Go memory.
+func (e Engine) TokenCount(text string) (int, error) {
+	r, err := e.tokenizeRaw(text)
+	if err != nil {
+		return 0, err
+	}
+	defer r.delete()
+
+	n, err := callStatusScalar[uint64](tokenizeResultGetNumTokensFunc, "tokenize_result_get_num_tokens",
+		unsafe.Pointer(&r))
+	if err != nil {
+		return 0, err
+	}
+	return int(n), nil
 }
 
 // Detokenize reverses Tokenize, decoding ids into a UTF-8 string.
@@ -150,9 +172,8 @@ func (e Engine) StopTokenIDs() ([][]int32, error) {
 
 	out := make([][]int32, 0, n)
 	for i := range n {
-		idx := i
 		inner, innerErr := callStatusHandle[tokenUnion](tokenUnionsGetTokenAtFunc, "token_unions_get_token_at",
-			unsafe.Pointer(&tus), unsafe.Pointer(&idx))
+			unsafe.Pointer(&tus), unsafe.Pointer(&i))
 		if innerErr != nil {
 			return nil, innerErr
 		}

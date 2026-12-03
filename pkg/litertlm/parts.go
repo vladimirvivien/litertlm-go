@@ -1,7 +1,6 @@
 package litertlm
 
 import (
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -123,54 +122,57 @@ func mimeForExt(ext string, table map[string]string) string {
 	return table[strings.ToLower(ext)]
 }
 
-func renderPartsContent(parts []Part) []map[string]any {
-	content := make([]map[string]any, 0, len(parts))
+type (
+	wireTextPart struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	wireBlobPart struct {
+		Type string `json:"type"`
+		Blob []byte `json:"blob"`
+	}
+	wireUserMessage struct {
+		Role    string `json:"role"`
+		Content []any  `json:"content"`
+	}
+)
+
+func renderPartsContent(parts []Part) ([]any, error) {
+	content := make([]any, 0, len(parts))
 	for _, p := range parts {
 		switch p.kind {
 		case partText:
-			content = append(content, map[string]any{
-				"type": "text",
-				"text": p.text,
-			})
+			content = append(content, wireTextPart{Type: "text", Text: p.text})
 		case partImage:
-			content = append(content, map[string]any{
-				"type": "image",
-				"blob": base64.StdEncoding.EncodeToString(p.data),
-			})
+			data := p.data
+			if data == nil {
+				data = []byte{}
+			}
+			content = append(content, wireBlobPart{Type: "image", Blob: data})
 		case partAudio:
-			content = append(content, map[string]any{
-				"type": "audio",
-				"blob": base64.StdEncoding.EncodeToString(p.data),
-			})
+			data := p.data
+			if data == nil {
+				data = []byte{}
+			}
+			content = append(content, wireBlobPart{Type: "audio", Blob: data})
+		default:
+			return nil, fmt.Errorf("litertlm: unsupported part kind %d", p.kind)
 		}
 	}
-	return content
+	return content, nil
 }
 
 func partsToConversationMessage(parts []Part) (string, error) {
-	msg := map[string]any{
-		"role":    "user",
-		"content": renderPartsContent(parts),
+	content, err := renderPartsContent(parts)
+	if err != nil {
+		return "", fmt.Errorf("litertlm: marshal multimodal message: %w", err)
 	}
-	b, err := json.Marshal(msg)
+	b, err := json.Marshal(wireUserMessage{
+		Role:    "user",
+		Content: content,
+	})
 	if err != nil {
 		return "", fmt.Errorf("litertlm: marshal multimodal message: %w", err)
 	}
 	return string(b), nil
-}
-
-// assistantText extracts and concatenates all text-typed content items from the
-// assistant reply envelope returned by Conversation.SendMessage.
-func assistantText(envelope string) (string, error) {
-	var env struct {
-		Content []replyContentPart `json:"content"`
-	}
-	if err := json.Unmarshal([]byte(envelope), &env); err != nil {
-		return "", fmt.Errorf("litertlm: parse assistant envelope: %w", err)
-	}
-	text, ok := concatTextParts(env.Content)
-	if !ok {
-		return "", fmt.Errorf("litertlm: no text part in assistant reply: %s", envelope)
-	}
-	return text, nil
 }

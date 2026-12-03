@@ -1,10 +1,12 @@
 package litertlm
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"strings"
 	"sync"
 )
@@ -27,9 +29,12 @@ type Client struct {
 	settings EngineSettings
 	engine   Engine
 
-	mu     sync.Mutex
+	mu     sync.RWMutex
 	closed bool
-	tools  map[string]ToolDefinition // populated by RegisterTool
+
+	toolsMu      sync.Mutex
+	tools        map[string]ToolDefinition       // populated by RegisterTool & capture tools
+	captureTools map[reflect.Type]ToolDefinition // populated by getOrSynthesizeCaptureTool
 }
 
 // New loads the LiteRT-LM library, applies the supplied Options, and
@@ -40,18 +45,20 @@ func New(ctx context.Context, opts ...Option) (*Client, error) {
 		maxTokens: defaultMaxTokens,
 	}
 
-	if v := os.Getenv(envLib); v != "" {
-		cfg.libPath = v
-	}
-	if v := os.Getenv(envModel); v != "" {
-		cfg.modelPath = v
-	}
 	for _, opt := range opts {
-		opt(&cfg)
+		if opt != nil {
+			opt(&cfg)
+		}
 	}
 
 	if cfg.err != nil {
 		return nil, fmt.Errorf("litertlm: New: configuration error: %w", cfg.err)
+	}
+	cfg.libPath = cmp.Or(cfg.libPath, os.Getenv(envLib))
+	cfg.modelPath = cmp.Or(cfg.modelPath, os.Getenv(envModel))
+
+	if err := validateClientConfig(&cfg); err != nil {
+		return nil, err
 	}
 
 	if cfg.modelPath == "" && cfg.modelFD == nil {
@@ -62,6 +69,26 @@ func New(ctx context.Context, opts ...Option) (*Client, error) {
 		func() (*Client, error) { return buildClient(cfg) },
 		func(c *Client) { _ = c.Close() },
 	)
+}
+
+func validateClientConfig(cfg *clientConfig) error {
+	if cfg.enableDebugger != nil && *cfg.enableDebugger {
+		dir := strings.TrimSpace(cfg.cacheDir)
+		if dir == "" || dir == ":memory" || dir == ":nocache" {
+			return fmt.Errorf("litertlm: New: WithDebuggerEnabled(true) requires a writable disk WithCacheDir (got %q): %w", cfg.cacheDir, ErrInvalidArgument)
+		}
+	}
+	switch {
+	case cfg.visionDispatchLibDir != "":
+		return fmt.Errorf("litertlm: New: %w: WithVisionDispatchLibDir is only supported by NewEmbeddingClient", ErrInvalidArgument)
+	case cfg.audioDispatchLibDir != "":
+		return fmt.Errorf("litertlm: New: %w: WithAudioDispatchLibDir is only supported by NewEmbeddingClient", ErrInvalidArgument)
+	case cfg.maxInputLength != nil:
+		return fmt.Errorf("litertlm: New: %w: WithMaxInputLength is only supported by NewEmbeddingClient", ErrInvalidArgument)
+	case cfg.minInputLength != nil:
+		return fmt.Errorf("litertlm: New: %w: WithMinInputLength is only supported by NewEmbeddingClient", ErrInvalidArgument)
+	}
+	return nil
 }
 
 func buildClient(cfg clientConfig) (*Client, error) {
@@ -235,6 +262,9 @@ func applySettings(s EngineSettings, cfg *clientConfig) error {
 
 // Close releases the engine and engine-settings handles. Safe to call multiple times.
 func (c *Client) Close() error {
+	if c == nil {
+		return nil
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closed {
@@ -248,52 +278,69 @@ func (c *Client) Close() error {
 	return nil
 }
 
-func (c *Client) openEngine() (Engine, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.closed {
-		return 0, fmt.Errorf("litertlm: Client is closed")
+func (c *Client) withEngine(fn func(Engine) error) error {
+	if c == nil {
+		return fmt.Errorf("litertlm: Client is nil")
 	}
-	return c.engine, nil
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if c.closed {
+		return fmt.Errorf("litertlm: Client is closed")
+	}
+	return fn(c.engine)
 }
 
 // Engine returns the underlying Engine handle for advanced use cases.
-// Do not call Delete on it; returns 0 if closed.
+// Do not call Delete on it; returns 0 if nil or closed.
 func (c *Client) Engine() Engine {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	if c == nil {
+		return 0
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	return c.engine
 }
 
 // Settings returns the underlying EngineSettings handle.
-// Do not call Delete on it; returns 0 if closed.
+// Do not call Delete on it; returns 0 if nil or closed.
 func (c *Client) Settings() EngineSettings {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	if c == nil {
+		return 0
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	return c.settings
 }
 
 // Tokenize returns the token IDs the model's tokenizer produces for text.
 func (c *Client) Tokenize(text string) ([]int32, error) {
-	engine, err := c.openEngine()
-	if err != nil {
+	var tokens []int32
+	if err := c.withEngine(func(engine Engine) error {
+		var err error
+		tokens, err = engine.Tokenize(text)
+		return err
+	}); err != nil {
 		return nil, err
 	}
-	return engine.Tokenize(text)
+	return tokens, nil
 }
 
 // TokenLength returns the token count of text.
 func (c *Client) TokenLength(text string) (int, error) {
-	tokens, err := c.Tokenize(text)
-	if err != nil {
+	var n int
+	if err := c.withEngine(func(engine Engine) error {
+		var err error
+		n, err = engine.TokenCount(text)
+		return err
+	}); err != nil {
 		return 0, err
 	}
-	return len(tokens), nil
+	return n, nil
 }
 
 // Capabilities queries the model capabilities and metadata of the client's model file.
 func (c *Client) Capabilities() (*ModelCapabilities, error) {
-	if c.cfg.modelPath == "" {
+	if c == nil || c.cfg.modelPath == "" {
 		return nil, fmt.Errorf("litertlm: capabilities inspection requires a file path model source")
 	}
 	return InspectModel(c.cfg.modelPath)
@@ -302,7 +349,9 @@ func (c *Client) Capabilities() (*ModelCapabilities, error) {
 func resolveRuntimeConfig(opts []RuntimeOption) runtimeConfig {
 	cfg := runtimeConfig{}
 	for _, opt := range opts {
-		opt(&cfg)
+		if opt != nil {
+			opt(&cfg)
+		}
 	}
 	return cfg
 }

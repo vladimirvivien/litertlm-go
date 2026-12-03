@@ -15,14 +15,20 @@ type configFile struct {
 
 type jsonModelConfig struct {
 	Backend                     *string  `json:"backend,omitempty"`
+	VisionBackend               *string  `json:"vision_backend,omitempty"`
+	AudioBackend                *string  `json:"audio_backend,omitempty"`
 	MaxTokens                   *int     `json:"max_tokens,omitempty"`
 	CacheDir                    *string  `json:"cache_dir,omitempty"`
+	ActivationDataType          *int     `json:"activation_data_type,omitempty"`
+	PrefillChunkSize            *int     `json:"prefill_chunk_size,omitempty"`
+	BenchmarkEnabled            *bool    `json:"benchmark_enabled,omitempty"`
 	SpeculativeDecodingEnabled  *bool    `json:"speculative_decoding_enabled,omitempty"`
 	SpeculativeDecodingMode     *string  `json:"speculative_decoding_mode,omitempty"`
 	SpeculativeDecodingLenience *float32 `json:"speculative_decoding_lenience,omitempty"`
 	ParallelSectionLoading      *bool    `json:"parallel_section_loading,omitempty"`
 	EnableYNNPACK               *bool    `json:"enable_ynnpack,omitempty"`
 	MaxVisionTokensPerImage     *int     `json:"max_vision_tokens_per_image,omitempty"`
+	MaxImages                   *int     `json:"max_images,omitempty"`
 	MetalResidencySet           *bool    `json:"metal_residency_set,omitempty"`
 	GPUDecodeStepsPerSync       *int     `json:"gpu_decode_steps_per_sync,omitempty"`
 	GPUWaitForWeightUploads     *bool    `json:"gpu_wait_for_weight_uploads,omitempty"`
@@ -32,6 +38,7 @@ type jsonModelConfig struct {
 	SelectedSignatures          []string `json:"selected_signatures,omitempty"`
 	NumThreads                  *int     `json:"num_threads,omitempty"`
 	AudioNumThreads             *int     `json:"audio_num_threads,omitempty"`
+	DispatchLibDir              *string  `json:"dispatch_lib_dir,omitempty"`
 	VisionDispatchLibDir        *string  `json:"vision_dispatch_lib_dir,omitempty"`
 	AudioDispatchLibDir         *string  `json:"audio_dispatch_lib_dir,omitempty"`
 	MaxInputLength              *int     `json:"max_input_length,omitempty"`
@@ -76,7 +83,7 @@ func WithConfigFile(path, modelID string) Option {
 			}
 		}
 
-		if modelID != "" && cf.Models != nil {
+		if modelID != "" {
 			if mc, ok := cf.Models[modelID]; ok {
 				if err = c.applyModelConfig(mc); err != nil {
 					c.err = err
@@ -94,14 +101,29 @@ func (c *clientConfig) applyModelConfig(mc *jsonModelConfig) error {
 	if mc.Backend != nil {
 		c.backend = *mc.Backend
 	}
+	if mc.VisionBackend != nil {
+		WithVisionBackend(*mc.VisionBackend)(c)
+	}
+	if mc.AudioBackend != nil {
+		WithAudioBackend(*mc.AudioBackend)(c)
+	}
 	if mc.MaxTokens != nil {
 		c.maxTokens = *mc.MaxTokens
 	}
 	if mc.CacheDir != nil {
 		c.cacheDir = *mc.CacheDir
 	}
+	if mc.ActivationDataType != nil {
+		c.activationDataType = mc.ActivationDataType
+	}
+	if mc.PrefillChunkSize != nil {
+		c.prefillChunkSize = mc.PrefillChunkSize
+	}
+	if mc.BenchmarkEnabled != nil {
+		c.benchmarkEnabled = mc.BenchmarkEnabled
+	}
 	if mc.SpeculativeDecodingEnabled != nil {
-		c.speculativeDecodingEnabled = new(*mc.SpeculativeDecodingEnabled)
+		c.speculativeDecodingEnabled = mc.SpeculativeDecodingEnabled
 	}
 	if mc.SpeculativeDecodingMode != nil || mc.SpeculativeDecodingLenience != nil {
 		var sd SpeculativeDecodingConfig
@@ -121,40 +143,46 @@ func (c *clientConfig) applyModelConfig(mc *jsonModelConfig) error {
 		c.speculativeDecoding = new(sd)
 	}
 	if mc.ParallelSectionLoading != nil {
-		c.parallelSectionLoading = new(*mc.ParallelSectionLoading)
+		c.parallelSectionLoading = mc.ParallelSectionLoading
 	}
 	if mc.EnableYNNPACK != nil {
-		c.enableYNNPACK = new(*mc.EnableYNNPACK)
+		c.enableYNNPACK = mc.EnableYNNPACK
 	}
 	if mc.MaxVisionTokensPerImage != nil {
-		c.maxVisionTokensPerImage = new(*mc.MaxVisionTokensPerImage)
+		c.maxVisionTokensPerImage = mc.MaxVisionTokensPerImage
+	}
+	if mc.MaxImages != nil {
+		c.maxImages = mc.MaxImages
 	}
 	if mc.MetalResidencySet != nil {
-		c.metalResidencySet = new(*mc.MetalResidencySet)
+		c.metalResidencySet = mc.MetalResidencySet
 	}
 	if mc.GPUDecodeStepsPerSync != nil {
-		c.gpuDecodeStepsPerSync = new(*mc.GPUDecodeStepsPerSync)
+		c.gpuDecodeStepsPerSync = mc.GPUDecodeStepsPerSync
 	}
 	if mc.GPUWaitForWeightUploads != nil {
-		c.gpuWaitForWeightUploads = new(*mc.GPUWaitForWeightUploads)
+		c.gpuWaitForWeightUploads = mc.GPUWaitForWeightUploads
 	}
 	if mc.UseRingbuffersLocalAttn != nil {
-		c.useRingbuffersLocalAttn = new(*mc.UseRingbuffersLocalAttn)
+		c.useRingbuffersLocalAttn = mc.UseRingbuffersLocalAttn
 	}
 	if mc.SingleThreadedExecution != nil {
-		c.singleThreadedExecution = new(*mc.SingleThreadedExecution)
+		c.singleThreadedExecution = mc.SingleThreadedExecution
 	}
 	if mc.EnableDebugger != nil {
-		c.enableDebugger = new(*mc.EnableDebugger)
+		c.enableDebugger = mc.EnableDebugger
 	}
-	if len(mc.SelectedSignatures) > 0 {
+	if mc.SelectedSignatures != nil {
 		c.selectedSignatures = slices.Clone(mc.SelectedSignatures)
 	}
 	if mc.NumThreads != nil {
-		c.numThreads = new(*mc.NumThreads)
+		c.numThreads = mc.NumThreads
 	}
 	if mc.AudioNumThreads != nil {
-		c.audioNumThreads = new(*mc.AudioNumThreads)
+		c.audioNumThreads = mc.AudioNumThreads
+	}
+	if mc.DispatchLibDir != nil {
+		c.dispatchLibDir = *mc.DispatchLibDir
 	}
 	if mc.VisionDispatchLibDir != nil {
 		c.visionDispatchLibDir = *mc.VisionDispatchLibDir
@@ -163,21 +191,21 @@ func (c *clientConfig) applyModelConfig(mc *jsonModelConfig) error {
 		c.audioDispatchLibDir = *mc.AudioDispatchLibDir
 	}
 	if mc.MaxInputLength != nil {
-		c.maxInputLength = new(*mc.MaxInputLength)
+		c.maxInputLength = mc.MaxInputLength
 	}
 	if mc.MinInputLength != nil {
-		c.minInputLength = new(*mc.MinInputLength)
+		c.minInputLength = mc.MinInputLength
 	}
 	if mc.LoraRank != nil {
-		c.loraRank = new(*mc.LoraRank)
+		c.loraRank = mc.LoraRank
 	}
-	if len(mc.SupportedLoraRanks) > 0 {
+	if mc.SupportedLoraRanks != nil {
 		c.supportedLoraRanks = slices.Clone(mc.SupportedLoraRanks)
 	}
 	if mc.AudioLoraRank != nil {
-		c.audioLoraRank = new(*mc.AudioLoraRank)
+		c.audioLoraRank = mc.AudioLoraRank
 	}
-	if len(mc.SupportedAudioLoraRanks) > 0 {
+	if mc.SupportedAudioLoraRanks != nil {
 		c.supportedAudioLoraRanks = slices.Clone(mc.SupportedAudioLoraRanks)
 	}
 	if mc.LibPath != nil {

@@ -1,6 +1,7 @@
 package litertlm
 
 import (
+	"math"
 	"testing"
 	"time"
 )
@@ -15,6 +16,10 @@ func TestSeconds(t *testing.T) {
 		{0.5, 500 * time.Millisecond},
 		{0.001, time.Millisecond},
 		{2.5, 2500 * time.Millisecond},
+		{0.0000000016, 2 * time.Nanosecond},
+		{math.NaN(), 0},
+		{math.Inf(1), 0},
+		{math.Inf(-1), 0},
 	}
 	for _, tc := range cases {
 		if got := seconds(tc.in); got != tc.want {
@@ -24,13 +29,13 @@ func TestSeconds(t *testing.T) {
 }
 
 func TestSnapshotBenchmark_ZeroHandle(t *testing.T) {
-	if got := snapshotBenchmark(BenchmarkInfo(0)); got != nil {
+	if got := BenchmarkInfo(0).Snapshot(); got != nil {
 		t.Errorf("snapshot of zero handle = %v, want nil", got)
 	}
 }
 
 func TestBenchmarkStruct_PerTurnSlicesAlignWithCounts(t *testing.T) {
-	// Fixture mimicking what snapshotBenchmark would build: per-turn
+	// Fixture mimicking what BenchmarkInfo.Snapshot would build: per-turn
 	// slices sized to PrefillTurns / DecodeTurns and aligned by index.
 	b := &Benchmark{
 		TimeToFirstToken:    150 * time.Millisecond,

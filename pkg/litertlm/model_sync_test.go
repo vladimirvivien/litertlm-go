@@ -283,4 +283,17 @@ func TestModelSync_CallbackTrampoline(t *testing.T) {
 	if st != StatusUnavailable || !strings.Contains(recordedErr.String(), "http 503") {
 		t.Errorf("error callback got (status=%v, err=%q), want (Unavailable, contains http 503)", st, recordedErr.String())
 	}
+
+	// Panic recovery in trampoline converts panics into StatusInternal.
+	recordedErr.Reset()
+	panicCookie, _, cleanupPanic := registerSyncFetcher(context.Background(), RangeFetcherFunc(
+		func(context.Context, uint64, uint64, io.Writer) error {
+			panic("boom")
+		},
+	))
+	st = callTramp(0, 4, 100, panicCookie)
+	cleanupPanic()
+	if st != StatusInternal || !strings.Contains(recordedErr.String(), "panic in RangeFetcher: boom") {
+		t.Errorf("panic callback got (status=%v, err=%q), want (Internal, panic in RangeFetcher: boom)", st, recordedErr.String())
+	}
 }

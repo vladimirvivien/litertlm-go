@@ -4,7 +4,33 @@ import "github.com/jupiterrider/ffi"
 
 // ffiTypeSizeT aliases the ffi type used for C `size_t`. On all supported
 // platforms this is a 64-bit unsigned integer.
-var ffiTypeSizeT = ffi.TypeUint64
+var ffiTypeSizeT = &ffi.TypeUint64
+
+// Shared immutable FFI argument signatures reused across lazyFun bindings.
+var (
+	argsPtr                  = []*ffi.Type{&ffi.TypePointer}
+	argsSint32               = []*ffi.Type{&ffi.TypeSint32}
+	argsPtrDouble            = []*ffi.Type{&ffi.TypePointer, &ffi.TypeDouble}
+	argsPtrFloat             = []*ffi.Type{&ffi.TypePointer, &ffi.TypeFloat}
+	argsPtrPtr               = []*ffi.Type{&ffi.TypePointer, &ffi.TypePointer}
+	argsPtrSint32            = []*ffi.Type{&ffi.TypePointer, &ffi.TypeSint32}
+	argsPtrUint8             = []*ffi.Type{&ffi.TypePointer, &ffi.TypeUint8}
+	argsSint32Ptr            = []*ffi.Type{&ffi.TypeSint32, &ffi.TypePointer}
+	argsPtrPtrPtr            = []*ffi.Type{&ffi.TypePointer, &ffi.TypePointer, &ffi.TypePointer}
+	argsPtrPtrSizeT          = []*ffi.Type{&ffi.TypePointer, &ffi.TypePointer, ffiTypeSizeT}
+	argsPtrSint32Ptr         = []*ffi.Type{&ffi.TypePointer, &ffi.TypeSint32, &ffi.TypePointer}
+	argsPtrSizeTPtr          = []*ffi.Type{&ffi.TypePointer, ffiTypeSizeT, &ffi.TypePointer}
+	argsPtrUint8Ptr          = []*ffi.Type{&ffi.TypePointer, &ffi.TypeUint8, &ffi.TypePointer}
+	argsPtrPtrSizeTPtr       = []*ffi.Type{&ffi.TypePointer, &ffi.TypePointer, ffiTypeSizeT, &ffi.TypePointer}
+	argsSint32PtrSizeTPtr    = []*ffi.Type{&ffi.TypeSint32, &ffi.TypePointer, ffiTypeSizeT, &ffi.TypePointer}
+	argsPtrPtrPtrPtrPtr      = []*ffi.Type{&ffi.TypePointer, &ffi.TypePointer, &ffi.TypePointer, &ffi.TypePointer, &ffi.TypePointer}
+	argsPtrPtrSizeTPtrPtr    = []*ffi.Type{&ffi.TypePointer, &ffi.TypePointer, ffiTypeSizeT, &ffi.TypePointer, &ffi.TypePointer}
+	argsPtrPtrSizeTUint8Ptr  = []*ffi.Type{&ffi.TypePointer, &ffi.TypePointer, ffiTypeSizeT, &ffi.TypeUint8, &ffi.TypePointer}
+	argsPtrSint32PtrSizeTPtr = []*ffi.Type{&ffi.TypePointer, &ffi.TypeSint32, &ffi.TypePointer, ffiTypeSizeT, &ffi.TypePointer}
+	argsSint32PtrPtrPtrPtr   = []*ffi.Type{&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer, &ffi.TypePointer, &ffi.TypePointer}
+	argsPtrPtrPtrPtrPtrPtr   = []*ffi.Type{&ffi.TypePointer, &ffi.TypePointer, &ffi.TypePointer, &ffi.TypePointer, &ffi.TypePointer, &ffi.TypePointer}
+	argsPtrPtrPtrSizeTPtrPtr = []*ffi.Type{&ffi.TypePointer, &ffi.TypePointer, &ffi.TypePointer, ffiTypeSizeT, &ffi.TypePointer, &ffi.TypePointer}
+)
 
 // Every exported litert_lm_* function in the LiteRT-LM C API (1.0.0+) has a
 // package-level *lazyFun declared here. Each one resolves its C symbol against
@@ -13,1021 +39,305 @@ var ffiTypeSizeT = ffi.TypeUint64
 
 var (
 	// ---- API Version & Error Reporter ----
-	getLastErrorMessageFunc = newLazyFun(
-		"litert_lm_get_last_error_message",
-		&ffi.TypePointer)
-	clearLastErrorFunc = newLazyFun(
-		"litert_lm_clear_last_error",
-		&ffi.TypeVoid)
+	getLastErrorMessageFunc = &lazyFun{name: "litert_lm_get_last_error_message", ret: &ffi.TypePointer}
+	clearLastErrorFunc      = &lazyFun{name: "litert_lm_clear_last_error", ret: &ffi.TypeVoid}
 
 	// ---- Sampler Params ----
-	samplerParamsCreateFunc = newLazyFun(
-		"litert_lm_sampler_params_create",
-		&ffi.TypeSint32,
-		&ffi.TypeSint32,  // type
-		&ffi.TypePointer, // out_params
-	)
-	samplerParamsDeleteFunc = newLazyFun(
-		"litert_lm_sampler_params_delete",
-		&ffi.TypeVoid, &ffi.TypePointer)
-	samplerParamsSetTopKFunc = newLazyFun(
-		"litert_lm_sampler_params_set_top_k",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
-	samplerParamsSetTopPFunc = newLazyFun(
-		"litert_lm_sampler_params_set_top_p",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeFloat)
-	samplerParamsSetTemperatureFunc = newLazyFun(
-		"litert_lm_sampler_params_set_temperature",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeFloat)
-	samplerParamsSetSeedFunc = newLazyFun(
-		"litert_lm_sampler_params_set_seed",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
+	samplerParamsCreateFunc         = &lazyFun{name: "litert_lm_sampler_params_create", ret: &ffi.TypeSint32, args: argsSint32Ptr}
+	samplerParamsDeleteFunc         = &lazyFun{name: "litert_lm_sampler_params_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	samplerParamsSetTopKFunc        = &lazyFun{name: "litert_lm_sampler_params_set_top_k", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	samplerParamsSetTopPFunc        = &lazyFun{name: "litert_lm_sampler_params_set_top_p", ret: &ffi.TypeSint32, args: argsPtrFloat}
+	samplerParamsSetTemperatureFunc = &lazyFun{name: "litert_lm_sampler_params_set_temperature", ret: &ffi.TypeSint32, args: argsPtrFloat}
+	samplerParamsSetSeedFunc        = &lazyFun{name: "litert_lm_sampler_params_set_seed", ret: &ffi.TypeSint32, args: argsPtrSint32}
 
 	// ---- Speculative Decoding Config ----
-	speculativeDecodingConfigCreateFunc = newLazyFun(
-		"litert_lm_speculative_decoding_config_create",
-		&ffi.TypeSint32, &ffi.TypePointer)
-	speculativeDecodingConfigDeleteFunc = newLazyFun(
-		"litert_lm_speculative_decoding_config_delete",
-		&ffi.TypeVoid, &ffi.TypePointer)
-	speculativeDecodingConfigSetModeFunc = newLazyFun(
-		"litert_lm_speculative_decoding_config_set_mode",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
-	speculativeDecodingConfigSetLenienceFunc = newLazyFun(
-		"litert_lm_speculative_decoding_config_set_lenience",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeFloat)
+	speculativeDecodingConfigCreateFunc      = &lazyFun{name: "litert_lm_speculative_decoding_config_create", ret: &ffi.TypeSint32, args: argsPtr}
+	speculativeDecodingConfigDeleteFunc      = &lazyFun{name: "litert_lm_speculative_decoding_config_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	speculativeDecodingConfigSetModeFunc     = &lazyFun{name: "litert_lm_speculative_decoding_config_set_mode", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	speculativeDecodingConfigSetLenienceFunc = &lazyFun{name: "litert_lm_speculative_decoding_config_set_lenience", ret: &ffi.TypeSint32, args: argsPtrFloat}
 
 	// ---- Logit Penalty & Thinking Configs ----
-	repetitionPenaltyConfigCreateFunc = newLazyFun(
-		"litert_lm_repetition_penalty_config_create",
-		&ffi.TypeSint32, &ffi.TypePointer)
-	repetitionPenaltyConfigDeleteFunc = newLazyFun(
-		"litert_lm_repetition_penalty_config_delete",
-		&ffi.TypeVoid, &ffi.TypePointer)
-	repetitionPenaltyConfigSetRepetitionPenaltyFunc = newLazyFun(
-		"litert_lm_repetition_penalty_config_set_repetition_penalty",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeFloat)
-	repetitionPenaltyConfigSetPresencePenaltyFunc = newLazyFun(
-		"litert_lm_repetition_penalty_config_set_presence_penalty",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeFloat)
-	repetitionPenaltyConfigSetFrequencyPenaltyFunc = newLazyFun(
-		"litert_lm_repetition_penalty_config_set_frequency_penalty",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeFloat)
-	repetitionPenaltyConfigSetWindowSizeFunc = newLazyFun(
-		"litert_lm_repetition_penalty_config_set_window_size",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
+	repetitionPenaltyConfigCreateFunc               = &lazyFun{name: "litert_lm_repetition_penalty_config_create", ret: &ffi.TypeSint32, args: argsPtr}
+	repetitionPenaltyConfigDeleteFunc               = &lazyFun{name: "litert_lm_repetition_penalty_config_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	repetitionPenaltyConfigSetRepetitionPenaltyFunc = &lazyFun{name: "litert_lm_repetition_penalty_config_set_repetition_penalty", ret: &ffi.TypeSint32, args: argsPtrFloat}
+	repetitionPenaltyConfigSetPresencePenaltyFunc   = &lazyFun{name: "litert_lm_repetition_penalty_config_set_presence_penalty", ret: &ffi.TypeSint32, args: argsPtrFloat}
+	repetitionPenaltyConfigSetFrequencyPenaltyFunc  = &lazyFun{name: "litert_lm_repetition_penalty_config_set_frequency_penalty", ret: &ffi.TypeSint32, args: argsPtrFloat}
+	repetitionPenaltyConfigSetWindowSizeFunc        = &lazyFun{name: "litert_lm_repetition_penalty_config_set_window_size", ret: &ffi.TypeSint32, args: argsPtrSint32}
 
-	noRepeatNgramConfigCreateFunc = newLazyFun(
-		"litert_lm_no_repeat_ngram_config_create",
-		&ffi.TypeSint32, &ffi.TypePointer)
-	noRepeatNgramConfigDeleteFunc = newLazyFun(
-		"litert_lm_no_repeat_ngram_config_delete",
-		&ffi.TypeVoid, &ffi.TypePointer)
-	noRepeatNgramConfigSetNoRepeatNgramSizeFunc = newLazyFun(
-		"litert_lm_no_repeat_ngram_config_set_no_repeat_ngram_size",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
-	noRepeatNgramConfigSetWindowSizeFunc = newLazyFun(
-		"litert_lm_no_repeat_ngram_config_set_window_size",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
+	noRepeatNgramConfigCreateFunc               = &lazyFun{name: "litert_lm_no_repeat_ngram_config_create", ret: &ffi.TypeSint32, args: argsPtr}
+	noRepeatNgramConfigDeleteFunc               = &lazyFun{name: "litert_lm_no_repeat_ngram_config_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	noRepeatNgramConfigSetNoRepeatNgramSizeFunc = &lazyFun{name: "litert_lm_no_repeat_ngram_config_set_no_repeat_ngram_size", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	noRepeatNgramConfigSetWindowSizeFunc        = &lazyFun{name: "litert_lm_no_repeat_ngram_config_set_window_size", ret: &ffi.TypeSint32, args: argsPtrSint32}
 
-	suppressTokensConfigCreateFunc = newLazyFun(
-		"litert_lm_suppress_tokens_config_create",
-		&ffi.TypeSint32, &ffi.TypePointer)
-	suppressTokensConfigDeleteFunc = newLazyFun(
-		"litert_lm_suppress_tokens_config_delete",
-		&ffi.TypeVoid, &ffi.TypePointer)
-	suppressTokensConfigSetSuppressTokensFunc = newLazyFun(
-		"litert_lm_suppress_tokens_config_set_suppress_tokens",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer, &ffiTypeSizeT)
+	suppressTokensConfigCreateFunc            = &lazyFun{name: "litert_lm_suppress_tokens_config_create", ret: &ffi.TypeSint32, args: argsPtr}
+	suppressTokensConfigDeleteFunc            = &lazyFun{name: "litert_lm_suppress_tokens_config_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	suppressTokensConfigSetSuppressTokensFunc = &lazyFun{name: "litert_lm_suppress_tokens_config_set_suppress_tokens", ret: &ffi.TypeSint32, args: argsPtrPtrSizeT}
 
-	thinkingConfigCreateFunc = newLazyFun(
-		"litert_lm_thinking_config_create",
-		&ffi.TypeSint32, &ffi.TypePointer)
-	thinkingConfigDeleteFunc = newLazyFun(
-		"litert_lm_thinking_config_delete",
-		&ffi.TypeVoid, &ffi.TypePointer)
-	thinkingConfigSetEnableThinkingFunc = newLazyFun(
-		"litert_lm_thinking_config_set_enable_thinking",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeUint8)
-	thinkingConfigSetThinkingTokenBudgetFunc = newLazyFun(
-		"litert_lm_thinking_config_set_thinking_token_budget",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
+	thinkingConfigCreateFunc                 = &lazyFun{name: "litert_lm_thinking_config_create", ret: &ffi.TypeSint32, args: argsPtr}
+	thinkingConfigDeleteFunc                 = &lazyFun{name: "litert_lm_thinking_config_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	thinkingConfigSetEnableThinkingFunc      = &lazyFun{name: "litert_lm_thinking_config_set_enable_thinking", ret: &ffi.TypeSint32, args: argsPtrUint8}
+	thinkingConfigSetThinkingTokenBudgetFunc = &lazyFun{name: "litert_lm_thinking_config_set_thinking_token_budget", ret: &ffi.TypeSint32, args: argsPtrSint32}
 
 	// ---- Session config ----
-	sessionConfigCreateFunc = newLazyFun(
-		"litert_lm_session_config_create",
-		&ffi.TypeSint32, &ffi.TypePointer)
-	sessionConfigSetMaxOutputTokensFunc = newLazyFun(
-		"litert_lm_session_config_set_max_output_tokens",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
-	sessionConfigSetSamplerParamsFunc = newLazyFun(
-		"litert_lm_session_config_set_sampler_params",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	sessionConfigSetApplyPromptTemplateFunc = newLazyFun(
-		"litert_lm_session_config_set_apply_prompt_template",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeUint8)
-	sessionConfigSetLoraPathFunc = newLazyFun(
-		"litert_lm_session_config_set_lora_path",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	sessionConfigSetAudioLoraPathFunc = newLazyFun(
-		"litert_lm_session_config_set_audio_lora_path",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	sessionConfigSetSpeculativeDecodingConfigFunc = newLazyFun(
-		"litert_lm_session_config_set_speculative_decoding_config",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	sessionConfigDeleteFunc = newLazyFun(
-		"litert_lm_session_config_delete",
-		&ffi.TypeVoid, &ffi.TypePointer)
+	sessionConfigCreateFunc                       = &lazyFun{name: "litert_lm_session_config_create", ret: &ffi.TypeSint32, args: argsPtr}
+	sessionConfigSetMaxOutputTokensFunc           = &lazyFun{name: "litert_lm_session_config_set_max_output_tokens", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	sessionConfigSetSamplerParamsFunc             = &lazyFun{name: "litert_lm_session_config_set_sampler_params", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	sessionConfigSetApplyPromptTemplateFunc       = &lazyFun{name: "litert_lm_session_config_set_apply_prompt_template", ret: &ffi.TypeSint32, args: argsPtrUint8}
+	sessionConfigSetLoraPathFunc                  = &lazyFun{name: "litert_lm_session_config_set_lora_path", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	sessionConfigSetAudioLoraPathFunc             = &lazyFun{name: "litert_lm_session_config_set_audio_lora_path", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	sessionConfigSetSpeculativeDecodingConfigFunc = &lazyFun{name: "litert_lm_session_config_set_speculative_decoding_config", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	sessionConfigDeleteFunc                       = &lazyFun{name: "litert_lm_session_config_delete", ret: &ffi.TypeVoid, args: argsPtr}
 
 	// ---- Conversation config ----
-	conversationConfigCreateFunc = newLazyFun(
-		"litert_lm_conversation_config_create",
-		&ffi.TypeSint32, &ffi.TypePointer)
-	conversationConfigSetSessionConfigFunc = newLazyFun(
-		"litert_lm_conversation_config_set_session_config",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // config
-		&ffi.TypePointer, // session_config
-	)
-	conversationConfigSetSystemMessageFunc = newLazyFun(
-		"litert_lm_conversation_config_set_system_message",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // config
-		&ffi.TypePointer, // system_message_json (const char*)
-	)
-	conversationConfigSetToolsFunc = newLazyFun(
-		"litert_lm_conversation_config_set_tools",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // config
-		&ffi.TypePointer, // tools_json (const char*)
-	)
-	conversationConfigSetMessagesFunc = newLazyFun(
-		"litert_lm_conversation_config_set_messages",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // config
-		&ffi.TypePointer, // messages_json (const char*)
-	)
-	conversationConfigSetEnableConstrainedDecodingFunc = newLazyFun(
-		"litert_lm_conversation_config_set_enable_constrained_decoding",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // config
-		&ffi.TypeUint8,   // enable_constrained_decoding (bool)
-	)
-	conversationConfigSetExtraContextFunc = newLazyFun(
-		"litert_lm_conversation_config_set_extra_context",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // config
-		&ffi.TypePointer, // extra_context_json (const char*)
-	)
-	conversationConfigSetFilterChannelContentFromKVCacheFunc = newLazyFun(
-		"litert_lm_conversation_config_set_filter_channel_content_from_kv_cache",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // config
-		&ffi.TypeUint8,   // filter_channel_content_from_kv_cache (bool)
-	)
-	conversationConfigSetStreamToolCallsFunc = newLazyFun(
-		"litert_lm_conversation_config_set_stream_tool_calls",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // config
-		&ffi.TypeUint8,   // stream_tool_calls (bool)
-		&ffi.TypePointer, // channel_name (const char*)
-	)
-	conversationConfigSetPromptTemplateFunc = newLazyFun(
-		"litert_lm_conversation_config_set_prompt_template",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // config
-		&ffi.TypePointer, // prompt_template (const char*)
-	)
-	conversationConfigSetConstraintProviderFunc = newLazyFun(
-		"litert_lm_conversation_config_set_constraint_provider",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // config
-		&ffi.TypeSint32,  // provider_type (LiteRtLmConstraintProviderType)
-	)
-	conversationConfigSetThinkingConfigFunc = newLazyFun(
-		"litert_lm_conversation_config_set_thinking_config",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // config
-		&ffi.TypePointer, // thinking_config (const LiteRtLmThinkingConfig*)
-	)
-	conversationConfigDeleteFunc = newLazyFun(
-		"litert_lm_conversation_config_delete",
-		&ffi.TypeVoid, &ffi.TypePointer)
+	conversationConfigCreateFunc                             = &lazyFun{name: "litert_lm_conversation_config_create", ret: &ffi.TypeSint32, args: argsPtr}
+	conversationConfigSetSessionConfigFunc                   = &lazyFun{name: "litert_lm_conversation_config_set_session_config", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	conversationConfigSetSystemMessageFunc                   = &lazyFun{name: "litert_lm_conversation_config_set_system_message", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	conversationConfigSetToolsFunc                           = &lazyFun{name: "litert_lm_conversation_config_set_tools", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	conversationConfigSetMessagesFunc                        = &lazyFun{name: "litert_lm_conversation_config_set_messages", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	conversationConfigSetEnableConstrainedDecodingFunc       = &lazyFun{name: "litert_lm_conversation_config_set_enable_constrained_decoding", ret: &ffi.TypeSint32, args: argsPtrUint8}
+	conversationConfigSetExtraContextFunc                    = &lazyFun{name: "litert_lm_conversation_config_set_extra_context", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	conversationConfigSetFilterChannelContentFromKVCacheFunc = &lazyFun{name: "litert_lm_conversation_config_set_filter_channel_content_from_kv_cache", ret: &ffi.TypeSint32, args: argsPtrUint8}
+	conversationConfigSetStreamToolCallsFunc                 = &lazyFun{name: "litert_lm_conversation_config_set_stream_tool_calls", ret: &ffi.TypeSint32, args: argsPtrUint8Ptr}
+	conversationConfigSetPromptTemplateFunc                  = &lazyFun{name: "litert_lm_conversation_config_set_prompt_template", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	conversationConfigSetConstraintProviderFunc              = &lazyFun{name: "litert_lm_conversation_config_set_constraint_provider", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	conversationConfigSetThinkingConfigFunc                  = &lazyFun{name: "litert_lm_conversation_config_set_thinking_config", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	conversationConfigDeleteFunc                             = &lazyFun{name: "litert_lm_conversation_config_delete", ret: &ffi.TypeVoid, args: argsPtr}
 
 	// ---- ConversationOptionalArgs ----
-	conversationOptionalArgsCreateFunc = newLazyFun(
-		"litert_lm_conversation_optional_args_create",
-		&ffi.TypeSint32, &ffi.TypePointer)
-	conversationOptionalArgsDeleteFunc = newLazyFun(
-		"litert_lm_conversation_optional_args_delete",
-		&ffi.TypeVoid, &ffi.TypePointer)
-	conversationOptionalArgsSetVisualTokenBudgetFunc = newLazyFun(
-		"litert_lm_conversation_optional_args_set_visual_token_budget",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
-	conversationOptionalArgsSetMaxOutputTokensFunc = newLazyFun(
-		"litert_lm_conversation_optional_args_set_max_output_tokens",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
-	conversationOptionalArgsSetRepetitionPenaltyConfigFunc = newLazyFun(
-		"litert_lm_conversation_optional_args_set_repetition_penalty_config",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	conversationOptionalArgsSetNoRepeatNgramConfigFunc = newLazyFun(
-		"litert_lm_conversation_optional_args_set_no_repeat_ngram_config",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	conversationOptionalArgsSetSuppressTokensConfigFunc = newLazyFun(
-		"litert_lm_conversation_optional_args_set_suppress_tokens_config",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	conversationOptionalArgsSetThinkingConfigFunc = newLazyFun(
-		"litert_lm_conversation_optional_args_set_thinking_config",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	conversationOptionalArgsSetConstraintFunc = newLazyFun(
-		"litert_lm_conversation_optional_args_set_constraint",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // optional_args
-		&ffi.TypeSint32,  // constraint_type (LiteRtLmConstraintType)
-		&ffi.TypePointer, // constraint_string (const char*)
-	)
-	conversationOptionalArgsSetToolChoiceFunc = newLazyFun(
-		"litert_lm_conversation_optional_args_set_tool_choice",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
+	conversationOptionalArgsCreateFunc                     = &lazyFun{name: "litert_lm_conversation_optional_args_create", ret: &ffi.TypeSint32, args: argsPtr}
+	conversationOptionalArgsDeleteFunc                     = &lazyFun{name: "litert_lm_conversation_optional_args_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	conversationOptionalArgsSetVisualTokenBudgetFunc       = &lazyFun{name: "litert_lm_conversation_optional_args_set_visual_token_budget", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	conversationOptionalArgsSetMaxOutputTokensFunc         = &lazyFun{name: "litert_lm_conversation_optional_args_set_max_output_tokens", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	conversationOptionalArgsSetRepetitionPenaltyConfigFunc = &lazyFun{name: "litert_lm_conversation_optional_args_set_repetition_penalty_config", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	conversationOptionalArgsSetNoRepeatNgramConfigFunc     = &lazyFun{name: "litert_lm_conversation_optional_args_set_no_repeat_ngram_config", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	conversationOptionalArgsSetSuppressTokensConfigFunc    = &lazyFun{name: "litert_lm_conversation_optional_args_set_suppress_tokens_config", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	conversationOptionalArgsSetThinkingConfigFunc          = &lazyFun{name: "litert_lm_conversation_optional_args_set_thinking_config", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	conversationOptionalArgsSetConstraintFunc              = &lazyFun{name: "litert_lm_conversation_optional_args_set_constraint", ret: &ffi.TypeSint32, args: argsPtrSint32Ptr}
+	conversationOptionalArgsSetToolChoiceFunc              = &lazyFun{name: "litert_lm_conversation_optional_args_set_tool_choice", ret: &ffi.TypeSint32, args: argsPtrPtr}
 
 	// ---- Logging ----
-	setMinLogLevelFunc = newLazyFun(
-		"litert_lm_set_min_log_level",
-		&ffi.TypeSint32, &ffi.TypeSint32)
+	setMinLogLevelFunc = &lazyFun{name: "litert_lm_set_min_log_level", ret: &ffi.TypeSint32, args: argsSint32}
 
 	// ---- Engine settings ----
-	engineSettingsCreateFunc = newLazyFun(
-		"litert_lm_engine_settings_create",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // model_path
-		&ffi.TypePointer, // backend
-		&ffi.TypePointer, // vision_backend (nullable)
-		&ffi.TypePointer, // audio_backend (nullable)
-		&ffi.TypePointer, // out_settings
-	)
-	engineSettingsDeleteFunc = newLazyFun(
-		"litert_lm_engine_settings_delete",
-		&ffi.TypeVoid, &ffi.TypePointer)
-	engineSettingsSetMaxNumTokensFunc = newLazyFun(
-		"litert_lm_engine_settings_set_max_num_tokens",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
-	engineSettingsSetParallelFileSectionLoadingFunc = newLazyFun(
-		"litert_lm_engine_settings_set_parallel_file_section_loading",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeUint8)
-	engineSettingsSetCacheDirFunc = newLazyFun(
-		"litert_lm_engine_settings_set_cache_dir",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	engineSettingsSetActivationDataTypeFunc = newLazyFun(
-		"litert_lm_engine_settings_set_activation_data_type",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
-	engineSettingsSetPrefillChunkSizeFunc = newLazyFun(
-		"litert_lm_engine_settings_set_prefill_chunk_size",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
-	engineSettingsEnableBenchmarkFunc = newLazyFun(
-		"litert_lm_engine_settings_enable_benchmark",
-		&ffi.TypeSint32, &ffi.TypePointer)
-	engineSettingsSetNumPrefillTokensFunc = newLazyFun(
-		"litert_lm_engine_settings_set_num_prefill_tokens",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
-	engineSettingsSetNumDecodeTokensFunc = newLazyFun(
-		"litert_lm_engine_settings_set_num_decode_tokens",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
-	engineSettingsSetEnableSpeculativeDecodingFunc = newLazyFun(
-		"litert_lm_engine_settings_set_enable_speculative_decoding",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeUint8)
-	engineSettingsSetMaxNumImagesFunc = newLazyFun(
-		"litert_lm_engine_settings_set_max_num_images",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
-	engineSettingsSetLitertDispatchLibDirFunc = newLazyFun(
-		"litert_lm_engine_settings_set_litert_dispatch_lib_dir",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	engineSettingsCreateFromRawFileDescriptorFunc = newLazyFun(
-		"litert_lm_engine_settings_create_from_raw_file_descriptor",
-		&ffi.TypeSint32,
-		&ffi.TypeSint32,  // fd
-		&ffi.TypePointer, // backend
-		&ffi.TypePointer, // vision_backend
-		&ffi.TypePointer, // audio_backend
-		&ffi.TypePointer, // out_settings
-	)
-	engineSettingsSetNumThreadsFunc = newLazyFun(
-		"litert_lm_engine_settings_set_num_threads",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
-	engineSettingsSetAudioNumThreadsFunc = newLazyFun(
-		"litert_lm_engine_settings_set_audio_num_threads",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
-	engineSettingsSetLoraRankFunc = newLazyFun(
-		"litert_lm_engine_settings_set_lora_rank",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
-	engineSettingsSetSupportedLoraRanksFunc = newLazyFun(
-		"litert_lm_engine_settings_set_supported_lora_ranks",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer, &ffiTypeSizeT)
-	engineSettingsSetAudioLoraRankFunc = newLazyFun(
-		"litert_lm_engine_settings_set_audio_lora_rank",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
-	engineSettingsSetSupportedAudioLoraRanksFunc = newLazyFun(
-		"litert_lm_engine_settings_set_supported_audio_lora_ranks",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer, &ffiTypeSizeT)
-	engineSettingsSetEnableYnnpackFunc = newLazyFun(
-		"litert_lm_engine_settings_set_enable_ynnpack",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeUint8)
-	engineSettingsSetMaxVisionTokensPerImageFunc = newLazyFun(
-		"litert_lm_engine_settings_set_max_vision_tokens_per_image",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
-	engineSettingsSetSpeculativeDecodingConfigFunc = newLazyFun(
-		"litert_lm_engine_settings_set_speculative_decoding_config",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	engineSettingsSetGpuEnableMetalResidencySetFunc = newLazyFun(
-		"litert_lm_engine_settings_set_gpu_enable_metal_residency_set",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeUint8)
-	engineSettingsSetGpuDecodeStepsPerSyncFunc = newLazyFun(
-		"litert_lm_engine_settings_set_gpu_decode_steps_per_sync",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
-	engineSettingsSetGpuWaitForWeightUploadsFunc = newLazyFun(
-		"litert_lm_engine_settings_set_gpu_wait_for_weight_uploads",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeUint8)
-	engineSettingsSetUseRingbuffersLocalAttentionFunc = newLazyFun(
-		"litert_lm_engine_settings_set_use_ringbuffers_local_attention",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeUint8)
-	engineSettingsSetSingleThreadedExecutionFunc = newLazyFun(
-		"litert_lm_engine_settings_set_single_threaded_execution",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeUint8)
-	engineSettingsSetSelectedSignaturesFunc = newLazyFun(
-		"litert_lm_engine_settings_set_selected_signatures",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer, &ffiTypeSizeT)
+	engineSettingsCreateFunc                          = &lazyFun{name: "litert_lm_engine_settings_create", ret: &ffi.TypeSint32, args: argsPtrPtrPtrPtrPtr}
+	engineSettingsDeleteFunc                          = &lazyFun{name: "litert_lm_engine_settings_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	engineSettingsSetMaxNumTokensFunc                 = &lazyFun{name: "litert_lm_engine_settings_set_max_num_tokens", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	engineSettingsSetParallelFileSectionLoadingFunc   = &lazyFun{name: "litert_lm_engine_settings_set_parallel_file_section_loading", ret: &ffi.TypeSint32, args: argsPtrUint8}
+	engineSettingsSetCacheDirFunc                     = &lazyFun{name: "litert_lm_engine_settings_set_cache_dir", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	engineSettingsSetActivationDataTypeFunc           = &lazyFun{name: "litert_lm_engine_settings_set_activation_data_type", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	engineSettingsSetPrefillChunkSizeFunc             = &lazyFun{name: "litert_lm_engine_settings_set_prefill_chunk_size", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	engineSettingsEnableBenchmarkFunc                 = &lazyFun{name: "litert_lm_engine_settings_enable_benchmark", ret: &ffi.TypeSint32, args: argsPtr}
+	engineSettingsSetNumPrefillTokensFunc             = &lazyFun{name: "litert_lm_engine_settings_set_num_prefill_tokens", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	engineSettingsSetNumDecodeTokensFunc              = &lazyFun{name: "litert_lm_engine_settings_set_num_decode_tokens", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	engineSettingsSetEnableSpeculativeDecodingFunc    = &lazyFun{name: "litert_lm_engine_settings_set_enable_speculative_decoding", ret: &ffi.TypeSint32, args: argsPtrUint8}
+	engineSettingsSetMaxNumImagesFunc                 = &lazyFun{name: "litert_lm_engine_settings_set_max_num_images", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	engineSettingsSetLitertDispatchLibDirFunc         = &lazyFun{name: "litert_lm_engine_settings_set_litert_dispatch_lib_dir", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	engineSettingsCreateFromRawFileDescriptorFunc     = &lazyFun{name: "litert_lm_engine_settings_create_from_raw_file_descriptor", ret: &ffi.TypeSint32, args: argsSint32PtrPtrPtrPtr}
+	engineSettingsSetNumThreadsFunc                   = &lazyFun{name: "litert_lm_engine_settings_set_num_threads", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	engineSettingsSetAudioNumThreadsFunc              = &lazyFun{name: "litert_lm_engine_settings_set_audio_num_threads", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	engineSettingsSetLoraRankFunc                     = &lazyFun{name: "litert_lm_engine_settings_set_lora_rank", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	engineSettingsSetSupportedLoraRanksFunc           = &lazyFun{name: "litert_lm_engine_settings_set_supported_lora_ranks", ret: &ffi.TypeSint32, args: argsPtrPtrSizeT}
+	engineSettingsSetAudioLoraRankFunc                = &lazyFun{name: "litert_lm_engine_settings_set_audio_lora_rank", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	engineSettingsSetSupportedAudioLoraRanksFunc      = &lazyFun{name: "litert_lm_engine_settings_set_supported_audio_lora_ranks", ret: &ffi.TypeSint32, args: argsPtrPtrSizeT}
+	engineSettingsSetEnableYnnpackFunc                = &lazyFun{name: "litert_lm_engine_settings_set_enable_ynnpack", ret: &ffi.TypeSint32, args: argsPtrUint8}
+	engineSettingsSetMaxVisionTokensPerImageFunc      = &lazyFun{name: "litert_lm_engine_settings_set_max_vision_tokens_per_image", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	engineSettingsSetSpeculativeDecodingConfigFunc    = &lazyFun{name: "litert_lm_engine_settings_set_speculative_decoding_config", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	engineSettingsSetGpuEnableMetalResidencySetFunc   = &lazyFun{name: "litert_lm_engine_settings_set_gpu_enable_metal_residency_set", ret: &ffi.TypeSint32, args: argsPtrUint8}
+	engineSettingsSetGpuDecodeStepsPerSyncFunc        = &lazyFun{name: "litert_lm_engine_settings_set_gpu_decode_steps_per_sync", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	engineSettingsSetGpuWaitForWeightUploadsFunc      = &lazyFun{name: "litert_lm_engine_settings_set_gpu_wait_for_weight_uploads", ret: &ffi.TypeSint32, args: argsPtrUint8}
+	engineSettingsSetUseRingbuffersLocalAttentionFunc = &lazyFun{name: "litert_lm_engine_settings_set_use_ringbuffers_local_attention", ret: &ffi.TypeSint32, args: argsPtrUint8}
+	engineSettingsSetSingleThreadedExecutionFunc      = &lazyFun{name: "litert_lm_engine_settings_set_single_threaded_execution", ret: &ffi.TypeSint32, args: argsPtrUint8}
+	engineSettingsSetSelectedSignaturesFunc           = &lazyFun{name: "litert_lm_engine_settings_set_selected_signatures", ret: &ffi.TypeSint32, args: argsPtrPtrSizeT}
 
 	// ---- Engine ----
-	engineCreateFunc = newLazyFun(
-		"litert_lm_engine_create",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	engineDeleteFunc = newLazyFun(
-		"litert_lm_engine_delete",
-		&ffi.TypeVoid, &ffi.TypePointer)
-	engineCreateSessionFunc = newLazyFun(
-		"litert_lm_engine_create_session",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer, &ffi.TypePointer)
+	engineCreateFunc        = &lazyFun{name: "litert_lm_engine_create", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	engineDeleteFunc        = &lazyFun{name: "litert_lm_engine_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	engineCreateSessionFunc = &lazyFun{name: "litert_lm_engine_create_session", ret: &ffi.TypeSint32, args: argsPtrPtrPtr}
 
 	// ---- Input Data ----
-	inputDataCreateFunc = newLazyFun(
-		"litert_lm_input_data_create",
-		&ffi.TypeSint32,
-		&ffi.TypeSint32,  // type
-		&ffi.TypePointer, // data
-		&ffiTypeSizeT,    // size
-		&ffi.TypePointer, // out_input_data
-	)
-	inputDataDeleteFunc = newLazyFun(
-		"litert_lm_input_data_delete",
-		&ffi.TypeVoid,
-		&ffi.TypePointer,
-	)
+	inputDataCreateFunc = &lazyFun{name: "litert_lm_input_data_create", ret: &ffi.TypeSint32, args: argsSint32PtrSizeTPtr}
+	inputDataDeleteFunc = &lazyFun{name: "litert_lm_input_data_delete", ret: &ffi.TypeVoid, args: argsPtr}
 
 	// ---- Session ----
-	sessionDeleteFunc = newLazyFun(
-		"litert_lm_session_delete",
-		&ffi.TypeVoid, &ffi.TypePointer)
-	sessionGenerateContentFunc = newLazyFun(
-		"litert_lm_session_generate_content",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // session
-		&ffi.TypePointer, // inputs
-		&ffiTypeSizeT,    // num_inputs
-		&ffi.TypePointer, // out_responses
-	)
-	sessionGenerateContentStreamFunc = newLazyFun(
-		"litert_lm_session_generate_content_stream",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // session
-		&ffi.TypePointer, // inputs
-		&ffiTypeSizeT,    // num_inputs
-		&ffi.TypePointer, // callback
-		&ffi.TypePointer, // callback_data
-	)
-	sessionGetBenchmarkInfoFunc = newLazyFun(
-		"litert_lm_session_get_benchmark_info",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	sessionCancelProcessFunc = newLazyFun(
-		"litert_lm_session_cancel_process",
-		&ffi.TypeSint32, &ffi.TypePointer)
-	sessionRunPrefillFunc = newLazyFun(
-		"litert_lm_session_run_prefill",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // session
-		&ffi.TypePointer, // inputs
-		&ffiTypeSizeT,    // num_inputs
-	)
-	sessionRunDecodeFunc = newLazyFun(
-		"litert_lm_session_run_decode",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	sessionRunDecodeAsyncFunc = newLazyFun(
-		"litert_lm_session_run_decode_async",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer, &ffi.TypePointer)
-	sessionCloneFunc = newLazyFun(
-		"litert_lm_session_clone",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	sessionSaveCheckpointFunc = newLazyFun(
-		"litert_lm_session_save_checkpoint",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	sessionRewindToCheckpointFunc = newLazyFun(
-		"litert_lm_session_rewind_to_checkpoint",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	sessionRewindToStepFunc = newLazyFun(
-		"litert_lm_session_rewind_to_step",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
-	sessionRunTextScoringFunc = newLazyFun(
-		"litert_lm_session_run_text_scoring",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // session
-		&ffi.TypePointer, // target_text (const char**)
-		&ffiTypeSizeT,    // num_targets
-		&ffi.TypeUint8,   // store_token_lengths
-		&ffi.TypePointer, // out_responses
-	)
+	sessionDeleteFunc                = &lazyFun{name: "litert_lm_session_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	sessionGenerateContentFunc       = &lazyFun{name: "litert_lm_session_generate_content", ret: &ffi.TypeSint32, args: argsPtrPtrSizeTPtr}
+	sessionGenerateContentStreamFunc = &lazyFun{name: "litert_lm_session_generate_content_stream", ret: &ffi.TypeSint32, args: argsPtrPtrSizeTPtrPtr}
+	sessionGetBenchmarkInfoFunc      = &lazyFun{name: "litert_lm_session_get_benchmark_info", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	sessionCancelProcessFunc         = &lazyFun{name: "litert_lm_session_cancel_process", ret: &ffi.TypeSint32, args: argsPtr}
+	sessionRunPrefillFunc            = &lazyFun{name: "litert_lm_session_run_prefill", ret: &ffi.TypeSint32, args: argsPtrPtrSizeT}
+	sessionRunDecodeFunc             = &lazyFun{name: "litert_lm_session_run_decode", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	sessionRunDecodeAsyncFunc        = &lazyFun{name: "litert_lm_session_run_decode_async", ret: &ffi.TypeSint32, args: argsPtrPtrPtr}
+	sessionCloneFunc                 = &lazyFun{name: "litert_lm_session_clone", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	sessionSaveCheckpointFunc        = &lazyFun{name: "litert_lm_session_save_checkpoint", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	sessionRewindToCheckpointFunc    = &lazyFun{name: "litert_lm_session_rewind_to_checkpoint", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	sessionRewindToStepFunc          = &lazyFun{name: "litert_lm_session_rewind_to_step", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	sessionRunTextScoringFunc        = &lazyFun{name: "litert_lm_session_run_text_scoring", ret: &ffi.TypeSint32, args: argsPtrPtrSizeTUint8Ptr}
 
 	// ---- Stream Chunk ----
-	streamChunkGetTextFunc = newLazyFun(
-		"litert_lm_stream_chunk_get_text",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	streamChunkIsFinalFunc = newLazyFun(
-		"litert_lm_stream_chunk_is_final",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	streamChunkGetErrorFunc = newLazyFun(
-		"litert_lm_stream_chunk_get_error",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
+	streamChunkGetTextFunc  = &lazyFun{name: "litert_lm_stream_chunk_get_text", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	streamChunkIsFinalFunc  = &lazyFun{name: "litert_lm_stream_chunk_is_final", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	streamChunkGetErrorFunc = &lazyFun{name: "litert_lm_stream_chunk_get_error", ret: &ffi.TypeSint32, args: argsPtrPtr}
 
 	// ---- Responses ----
-	responsesDeleteFunc = newLazyFun(
-		"litert_lm_responses_delete",
-		&ffi.TypeVoid, &ffi.TypePointer)
-	responsesGetNumCandidatesFunc = newLazyFun(
-		"litert_lm_responses_get_num_candidates",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	responsesGetResponseTextAtFunc = newLazyFun(
-		"litert_lm_responses_get_response_text_at",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffiTypeSizeT, &ffi.TypePointer)
-	responsesHasScoreAtFunc = newLazyFun(
-		"litert_lm_responses_has_score_at",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffiTypeSizeT, &ffi.TypePointer)
-	responsesGetScoreAtFunc = newLazyFun(
-		"litert_lm_responses_get_score_at",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffiTypeSizeT, &ffi.TypePointer)
-	responsesHasTokenLengthAtFunc = newLazyFun(
-		"litert_lm_responses_has_token_length_at",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffiTypeSizeT, &ffi.TypePointer)
-	responsesHasTokenScoresAtFunc = newLazyFun(
-		"litert_lm_responses_has_token_scores_at",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffiTypeSizeT, &ffi.TypePointer)
-	responsesGetNumTokenScoresAtFunc = newLazyFun(
-		"litert_lm_responses_get_num_token_scores_at",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffiTypeSizeT, &ffi.TypePointer)
-	responsesGetTokenScoresAtFunc = newLazyFun(
-		"litert_lm_responses_get_token_scores_at",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffiTypeSizeT, &ffi.TypePointer)
-	responsesGetTokenLengthAtFunc = newLazyFun(
-		"litert_lm_responses_get_token_length_at",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffiTypeSizeT, &ffi.TypePointer)
+	responsesDeleteFunc              = &lazyFun{name: "litert_lm_responses_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	responsesGetNumCandidatesFunc    = &lazyFun{name: "litert_lm_responses_get_num_candidates", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	responsesGetResponseTextAtFunc   = &lazyFun{name: "litert_lm_responses_get_response_text_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
+	responsesHasScoreAtFunc          = &lazyFun{name: "litert_lm_responses_has_score_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
+	responsesGetScoreAtFunc          = &lazyFun{name: "litert_lm_responses_get_score_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
+	responsesHasTokenLengthAtFunc    = &lazyFun{name: "litert_lm_responses_has_token_length_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
+	responsesHasTokenScoresAtFunc    = &lazyFun{name: "litert_lm_responses_has_token_scores_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
+	responsesGetNumTokenScoresAtFunc = &lazyFun{name: "litert_lm_responses_get_num_token_scores_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
+	responsesGetTokenScoresAtFunc    = &lazyFun{name: "litert_lm_responses_get_token_scores_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
+	responsesGetTokenLengthAtFunc    = &lazyFun{name: "litert_lm_responses_get_token_length_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
 
 	// ---- Benchmark info ----
-	benchmarkInfoDeleteFunc = newLazyFun(
-		"litert_lm_benchmark_info_delete",
-		&ffi.TypeVoid, &ffi.TypePointer)
-	benchmarkInfoGetTimeToFirstTokenFunc = newLazyFun(
-		"litert_lm_benchmark_info_get_time_to_first_token",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	benchmarkInfoGetTotalInitTimeInSecondFunc = newLazyFun(
-		"litert_lm_benchmark_info_get_total_init_time_in_second",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	benchmarkInfoGetNumPrefillTurnsFunc = newLazyFun(
-		"litert_lm_benchmark_info_get_num_prefill_turns",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	benchmarkInfoGetNumDecodeTurnsFunc = newLazyFun(
-		"litert_lm_benchmark_info_get_num_decode_turns",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	benchmarkInfoGetPrefillTokenCountAtFunc = newLazyFun(
-		"litert_lm_benchmark_info_get_prefill_token_count_at",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffiTypeSizeT, &ffi.TypePointer)
-	benchmarkInfoGetDecodeTokenCountAtFunc = newLazyFun(
-		"litert_lm_benchmark_info_get_decode_token_count_at",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffiTypeSizeT, &ffi.TypePointer)
-	benchmarkInfoGetPrefillTokensPerSecAtFunc = newLazyFun(
-		"litert_lm_benchmark_info_get_prefill_tokens_per_sec_at",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffiTypeSizeT, &ffi.TypePointer)
-	benchmarkInfoGetDecodeTokensPerSecAtFunc = newLazyFun(
-		"litert_lm_benchmark_info_get_decode_tokens_per_sec_at",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffiTypeSizeT, &ffi.TypePointer)
-	benchmarkInfoGetMaxNumTokensFunc = newLazyFun(
-		"litert_lm_benchmark_info_get_max_num_tokens",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
+	benchmarkInfoDeleteFunc                   = &lazyFun{name: "litert_lm_benchmark_info_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	benchmarkInfoGetTimeToFirstTokenFunc      = &lazyFun{name: "litert_lm_benchmark_info_get_time_to_first_token", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	benchmarkInfoGetTotalInitTimeInSecondFunc = &lazyFun{name: "litert_lm_benchmark_info_get_total_init_time_in_second", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	benchmarkInfoGetNumPrefillTurnsFunc       = &lazyFun{name: "litert_lm_benchmark_info_get_num_prefill_turns", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	benchmarkInfoGetNumDecodeTurnsFunc        = &lazyFun{name: "litert_lm_benchmark_info_get_num_decode_turns", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	benchmarkInfoGetPrefillTokenCountAtFunc   = &lazyFun{name: "litert_lm_benchmark_info_get_prefill_token_count_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
+	benchmarkInfoGetDecodeTokenCountAtFunc    = &lazyFun{name: "litert_lm_benchmark_info_get_decode_token_count_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
+	benchmarkInfoGetPrefillTokensPerSecAtFunc = &lazyFun{name: "litert_lm_benchmark_info_get_prefill_tokens_per_sec_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
+	benchmarkInfoGetDecodeTokensPerSecAtFunc  = &lazyFun{name: "litert_lm_benchmark_info_get_decode_tokens_per_sec_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
+	benchmarkInfoGetMaxNumTokensFunc          = &lazyFun{name: "litert_lm_benchmark_info_get_max_num_tokens", ret: &ffi.TypeSint32, args: argsPtrPtr}
 
 	// ---- Conversation ----
-	conversationCreateFunc = newLazyFun(
-		"litert_lm_conversation_create",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer, &ffi.TypePointer)
-	conversationDeleteFunc = newLazyFun(
-		"litert_lm_conversation_delete",
-		&ffi.TypeVoid, &ffi.TypePointer)
-	conversationCloneFunc = newLazyFun(
-		"litert_lm_conversation_clone",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	conversationSendMessageFunc = newLazyFun(
-		"litert_lm_conversation_send_message",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // conversation
-		&ffi.TypePointer, // message_json
-		&ffi.TypePointer, // extra_context
-		&ffi.TypePointer, // optional_args
-		&ffi.TypePointer, // out_response
-	)
-	conversationSendMessageStreamFunc = newLazyFun(
-		"litert_lm_conversation_send_message_stream",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // conversation
-		&ffi.TypePointer, // message_json
-		&ffi.TypePointer, // extra_context
-		&ffi.TypePointer, // optional_args
-		&ffi.TypePointer, // callback
-		&ffi.TypePointer, // callback_data
-	)
-	conversationCancelProcessFunc = newLazyFun(
-		"litert_lm_conversation_cancel_process",
-		&ffi.TypeSint32, &ffi.TypePointer)
-	conversationWaitUntilDoneFunc = newLazyFun(
-		"litert_lm_conversation_wait_until_done",
-		&ffi.TypeSint32, &ffi.TypePointer)
-	conversationRenderMessageToStringFunc = newLazyFun(
-		"litert_lm_conversation_render_message_to_string",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // conversation
-		&ffi.TypePointer, // message_json
-		&ffi.TypePointer, // out_text
-	)
-	conversationRenderPrefaceToStringFunc = newLazyFun(
-		"litert_lm_conversation_render_preface_to_string",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // conversation
-		&ffi.TypePointer, // out_text
-	)
-	conversationGetBenchmarkInfoFunc = newLazyFun(
-		"litert_lm_conversation_get_benchmark_info",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	conversationGetTokenCountFunc = newLazyFun(
-		"litert_lm_conversation_get_token_count",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
+	conversationCreateFunc                = &lazyFun{name: "litert_lm_conversation_create", ret: &ffi.TypeSint32, args: argsPtrPtrPtr}
+	conversationDeleteFunc                = &lazyFun{name: "litert_lm_conversation_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	conversationCloneFunc                 = &lazyFun{name: "litert_lm_conversation_clone", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	conversationSendMessageFunc           = &lazyFun{name: "litert_lm_conversation_send_message", ret: &ffi.TypeSint32, args: argsPtrPtrPtrPtrPtr}
+	conversationSendMessageStreamFunc     = &lazyFun{name: "litert_lm_conversation_send_message_stream", ret: &ffi.TypeSint32, args: argsPtrPtrPtrPtrPtrPtr}
+	conversationCancelProcessFunc         = &lazyFun{name: "litert_lm_conversation_cancel_process", ret: &ffi.TypeSint32, args: argsPtr}
+	conversationWaitUntilDoneFunc         = &lazyFun{name: "litert_lm_conversation_wait_until_done", ret: &ffi.TypeSint32, args: argsPtr}
+	conversationRenderMessageToStringFunc = &lazyFun{name: "litert_lm_conversation_render_message_to_string", ret: &ffi.TypeSint32, args: argsPtrPtrPtr}
+	conversationRenderPrefaceToStringFunc = &lazyFun{name: "litert_lm_conversation_render_preface_to_string", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	conversationGetBenchmarkInfoFunc      = &lazyFun{name: "litert_lm_conversation_get_benchmark_info", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	conversationGetTokenCountFunc         = &lazyFun{name: "litert_lm_conversation_get_token_count", ret: &ffi.TypeSint32, args: argsPtrPtr}
 
 	// ---- JSON response ----
-	jsonResponseDeleteFunc = newLazyFun(
-		"litert_lm_json_response_delete",
-		&ffi.TypeVoid, &ffi.TypePointer)
-	jsonResponseGetStringFunc = newLazyFun(
-		"litert_lm_json_response_get_string",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
+	jsonResponseDeleteFunc    = &lazyFun{name: "litert_lm_json_response_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	jsonResponseGetStringFunc = &lazyFun{name: "litert_lm_json_response_get_string", ret: &ffi.TypeSint32, args: argsPtrPtr}
 
 	// ---- Tokenizer ----
-	engineTokenizeFunc = newLazyFun(
-		"litert_lm_engine_tokenize",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // engine
-		&ffi.TypePointer, // text (const char*)
-		&ffi.TypePointer, // out_result
-	)
-	tokenizeResultDeleteFunc = newLazyFun(
-		"litert_lm_tokenize_result_delete",
-		&ffi.TypeVoid, &ffi.TypePointer)
-	tokenizeResultGetTokensFunc = newLazyFun(
-		"litert_lm_tokenize_result_get_tokens",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	tokenizeResultGetNumTokensFunc = newLazyFun(
-		"litert_lm_tokenize_result_get_num_tokens",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	engineDetokenizeFunc = newLazyFun(
-		"litert_lm_engine_detokenize",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // engine
-		&ffi.TypePointer, // tokens (const int*)
-		&ffiTypeSizeT,    // num_tokens
-		&ffi.TypePointer, // out_result
-	)
-	detokenizeResultDeleteFunc = newLazyFun(
-		"litert_lm_detokenize_result_delete",
-		&ffi.TypeVoid, &ffi.TypePointer)
-	detokenizeResultGetStringFunc = newLazyFun(
-		"litert_lm_detokenize_result_get_string",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
+	engineTokenizeFunc             = &lazyFun{name: "litert_lm_engine_tokenize", ret: &ffi.TypeSint32, args: argsPtrPtrPtr}
+	tokenizeResultDeleteFunc       = &lazyFun{name: "litert_lm_tokenize_result_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	tokenizeResultGetTokensFunc    = &lazyFun{name: "litert_lm_tokenize_result_get_tokens", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	tokenizeResultGetNumTokensFunc = &lazyFun{name: "litert_lm_tokenize_result_get_num_tokens", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	engineDetokenizeFunc           = &lazyFun{name: "litert_lm_engine_detokenize", ret: &ffi.TypeSint32, args: argsPtrPtrSizeTPtr}
+	detokenizeResultDeleteFunc     = &lazyFun{name: "litert_lm_detokenize_result_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	detokenizeResultGetStringFunc  = &lazyFun{name: "litert_lm_detokenize_result_get_string", ret: &ffi.TypeSint32, args: argsPtrPtr}
 
 	// ---- Token unions / start+stop tokens ----
-	engineGetStartTokenFunc = newLazyFun(
-		"litert_lm_engine_get_start_token",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	engineGetStopTokensFunc = newLazyFun(
-		"litert_lm_engine_get_stop_tokens",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	tokenUnionDeleteFunc = newLazyFun(
-		"litert_lm_token_union_delete",
-		&ffi.TypeVoid, &ffi.TypePointer)
-	tokenUnionGetTypeFunc = newLazyFun(
-		"litert_lm_token_union_get_type",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	tokenUnionGetStringFunc = newLazyFun(
-		"litert_lm_token_union_get_string",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	tokenUnionGetIdsFunc = newLazyFun(
-		"litert_lm_token_union_get_ids",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // token_union
-		&ffi.TypePointer, // out_tokens (**int)
-		&ffi.TypePointer, // out_num_tokens (*size_t)
-	)
-	tokenUnionsDeleteFunc = newLazyFun(
-		"litert_lm_token_unions_delete",
-		&ffi.TypeVoid, &ffi.TypePointer)
-	tokenUnionsGetNumTokensFunc = newLazyFun(
-		"litert_lm_token_unions_get_num_tokens",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	tokenUnionsGetTokenAtFunc = newLazyFun(
-		"litert_lm_token_unions_get_token_at",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // tokens
-		&ffiTypeSizeT,    // index
-		&ffi.TypePointer, // out_token
-	)
+	engineGetStartTokenFunc     = &lazyFun{name: "litert_lm_engine_get_start_token", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	engineGetStopTokensFunc     = &lazyFun{name: "litert_lm_engine_get_stop_tokens", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	tokenUnionDeleteFunc        = &lazyFun{name: "litert_lm_token_union_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	tokenUnionGetTypeFunc       = &lazyFun{name: "litert_lm_token_union_get_type", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	tokenUnionGetStringFunc     = &lazyFun{name: "litert_lm_token_union_get_string", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	tokenUnionGetIdsFunc        = &lazyFun{name: "litert_lm_token_union_get_ids", ret: &ffi.TypeSint32, args: argsPtrPtrPtr}
+	tokenUnionsDeleteFunc       = &lazyFun{name: "litert_lm_token_unions_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	tokenUnionsGetNumTokensFunc = &lazyFun{name: "litert_lm_token_unions_get_num_tokens", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	tokenUnionsGetTokenAtFunc   = &lazyFun{name: "litert_lm_token_unions_get_token_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
 
 	// ---- Model capabilities / LoadedFile ----
-	loadedFileCreateFunc = newLazyFun(
-		"litert_lm_loaded_file_create",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // litertlm_path (const char*)
-		&ffi.TypePointer, // out_loaded_file
-	)
-	loadedFileDeleteFunc = newLazyFun(
-		"litert_lm_loaded_file_delete",
-		&ffi.TypeVoid,
-		&ffi.TypePointer, // loaded_file
-	)
-	loadedFileHasSpeculativeDecodingSupportFunc = newLazyFun(
-		"litert_lm_loaded_file_has_speculative_decoding_support",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // loaded_file
-		&ffi.TypePointer, // out_supported
-	)
-	loadedFileSupportsThinkingFunc = newLazyFun(
-		"litert_lm_loaded_file_supports_thinking",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // loaded_file
-		&ffi.TypePointer, // out_supported
-	)
-	loadedFileSupportsFunctionCallingFunc = newLazyFun(
-		"litert_lm_loaded_file_supports_function_calling",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // loaded_file
-		&ffi.TypePointer, // out_supported
-	)
-	loadedFileSamplerTypeFunc = newLazyFun(
-		"litert_lm_loaded_file_sampler_type",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // loaded_file
-		&ffi.TypePointer, // out_sampler_type
-	)
-	loadedFileSamplerTemperatureFunc = newLazyFun(
-		"litert_lm_loaded_file_sampler_temperature",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // loaded_file
-		&ffi.TypePointer, // out_temperature
-	)
-	loadedFileSamplerTopKFunc = newLazyFun(
-		"litert_lm_loaded_file_sampler_top_k",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // loaded_file
-		&ffi.TypePointer, // out_top_k
-	)
-	loadedFileSamplerTopPFunc = newLazyFun(
-		"litert_lm_loaded_file_sampler_top_p",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // loaded_file
-		&ffi.TypePointer, // out_top_p
-	)
-	loadedFileSupportsInputModalityFunc = newLazyFun(
-		"litert_lm_loaded_file_supports_input_modality",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // loaded_file
-		&ffi.TypeSint32,  // modality (LiteRtLmModality)
-		&ffi.TypePointer, // out_supported
-	)
-	loadedFileMaxVisionTokenBudgetFunc = newLazyFun(
-		"litert_lm_loaded_file_max_vision_token_budget",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // loaded_file
-		&ffi.TypePointer, // out_budget
-	)
-	loadedFileMaxContextTokensFunc = newLazyFun(
-		"litert_lm_loaded_file_max_context_tokens",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // loaded_file
-		&ffi.TypePointer, // out_max_context_tokens (uint32_t*)
-	)
-	loadedFileIsDynamicContextFunc = newLazyFun(
-		"litert_lm_loaded_file_is_dynamic_context",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // loaded_file
-		&ffi.TypePointer, // out_is_dynamic (bool*)
-	)
-	loadedFileVisionSignatureSelectionFunc = newLazyFun(
-		"litert_lm_loaded_file_vision_signature_selection",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // loaded_file
-		&ffi.TypePointer, // lengths (int32_t*, nullable)
-		&ffiTypeSizeT,    // max_size
-		&ffi.TypePointer, // out_count (size_t*)
-	)
-	loadedFileModalitySupportedBackendsFunc = newLazyFun(
-		"litert_lm_loaded_file_modality_supported_backends",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // loaded_file
-		&ffi.TypeSint32,  // modality (LiteRtLmModality)
-		&ffi.TypePointer, // backends (LiteRtLmBackendType*, nullable)
-		&ffiTypeSizeT,    // max_size
-		&ffi.TypePointer, // out_count (size_t*)
-	)
-	loadedFileModalityNpuBrandFunc = newLazyFun(
-		"litert_lm_loaded_file_modality_npu_brand",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // loaded_file
-		&ffi.TypeSint32,  // modality (LiteRtLmModality)
-		&ffi.TypePointer, // out_npu_brand (LiteRtLmNpuBrand*)
-	)
-	loadedFileModalitySocNameFunc = newLazyFun(
-		"litert_lm_loaded_file_modality_soc_name",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // loaded_file
-		&ffi.TypeSint32,  // modality (LiteRtLmModality)
-		&ffi.TypePointer, // out_soc_name (const char**)
-	)
-	loadedFileMinRuntimeVersionFunc = newLazyFun(
-		"litert_lm_loaded_file_min_runtime_version",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // loaded_file
-		&ffi.TypePointer, // out_version (const char**)
-	)
-	loadedFileModelTypeFunc = newLazyFun(
-		"litert_lm_loaded_file_model_type",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // loaded_file
-		&ffi.TypePointer, // out_model_type (LiteRtLmModelType*)
-	)
-	loadedFileEmbeddingDimensionFunc = newLazyFun(
-		"litert_lm_loaded_file_embedding_dimension",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // loaded_file
-		&ffi.TypePointer, // out_dimension (int32_t*)
-	)
-	loadedFileEmbeddingSignatureSelectionFunc = newLazyFun(
-		"litert_lm_loaded_file_embedding_signature_selection",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // loaded_file
-		&ffi.TypePointer, // lengths (int32_t*, nullable)
-		&ffiTypeSizeT,    // max_size
-		&ffi.TypePointer, // out_count (size_t*)
-	)
+	loadedFileCreateFunc                        = &lazyFun{name: "litert_lm_loaded_file_create", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	loadedFileDeleteFunc                        = &lazyFun{name: "litert_lm_loaded_file_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	loadedFileHasSpeculativeDecodingSupportFunc = &lazyFun{name: "litert_lm_loaded_file_has_speculative_decoding_support", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	loadedFileSupportsThinkingFunc              = &lazyFun{name: "litert_lm_loaded_file_supports_thinking", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	loadedFileSupportsFunctionCallingFunc       = &lazyFun{name: "litert_lm_loaded_file_supports_function_calling", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	loadedFileSamplerTypeFunc                   = &lazyFun{name: "litert_lm_loaded_file_sampler_type", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	loadedFileSamplerTemperatureFunc            = &lazyFun{name: "litert_lm_loaded_file_sampler_temperature", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	loadedFileSamplerTopKFunc                   = &lazyFun{name: "litert_lm_loaded_file_sampler_top_k", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	loadedFileSamplerTopPFunc                   = &lazyFun{name: "litert_lm_loaded_file_sampler_top_p", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	loadedFileSupportsInputModalityFunc         = &lazyFun{name: "litert_lm_loaded_file_supports_input_modality", ret: &ffi.TypeSint32, args: argsPtrSint32Ptr}
+	loadedFileMaxVisionTokenBudgetFunc          = &lazyFun{name: "litert_lm_loaded_file_max_vision_token_budget", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	loadedFileMaxContextTokensFunc              = &lazyFun{name: "litert_lm_loaded_file_max_context_tokens", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	loadedFileIsDynamicContextFunc              = &lazyFun{name: "litert_lm_loaded_file_is_dynamic_context", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	loadedFileVisionSignatureSelectionFunc      = &lazyFun{name: "litert_lm_loaded_file_vision_signature_selection", ret: &ffi.TypeSint32, args: argsPtrPtrSizeTPtr}
+	loadedFileModalitySupportedBackendsFunc     = &lazyFun{name: "litert_lm_loaded_file_modality_supported_backends", ret: &ffi.TypeSint32, args: argsPtrSint32PtrSizeTPtr}
+	loadedFileModalityNpuBrandFunc              = &lazyFun{name: "litert_lm_loaded_file_modality_npu_brand", ret: &ffi.TypeSint32, args: argsPtrSint32Ptr}
+	loadedFileModalitySocNameFunc               = &lazyFun{name: "litert_lm_loaded_file_modality_soc_name", ret: &ffi.TypeSint32, args: argsPtrSint32Ptr}
+	loadedFileMinRuntimeVersionFunc             = &lazyFun{name: "litert_lm_loaded_file_min_runtime_version", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	loadedFileModelTypeFunc                     = &lazyFun{name: "litert_lm_loaded_file_model_type", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	loadedFileEmbeddingDimensionFunc            = &lazyFun{name: "litert_lm_loaded_file_embedding_dimension", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	loadedFileEmbeddingSignatureSelectionFunc   = &lazyFun{name: "litert_lm_loaded_file_embedding_signature_selection", ret: &ffi.TypeSint32, args: argsPtrPtrSizeTPtr}
 
 	// ---- Embedding Engine Settings ----
-	embeddingEngineSettingsCreateFunc = newLazyFun(
-		"litert_lm_embedding_engine_settings_create",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // model_path
-		&ffi.TypePointer, // backend_str
-		&ffi.TypePointer, // vision_backend_str (nullable)
-		&ffi.TypePointer, // audio_backend_str (nullable)
-		&ffi.TypePointer, // out_settings
-	)
-	embeddingEngineSettingsDeleteFunc = newLazyFun(
-		"litert_lm_embedding_engine_settings_delete",
-		&ffi.TypeVoid, &ffi.TypePointer)
-	embeddingEngineSettingsSetNumThreadsFunc = newLazyFun(
-		"litert_lm_embedding_engine_settings_set_num_threads",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
-	embeddingEngineSettingsSetAudioNumThreadsFunc = newLazyFun(
-		"litert_lm_embedding_engine_settings_set_audio_num_threads",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
-	embeddingEngineSettingsSetCacheDirFunc = newLazyFun(
-		"litert_lm_embedding_engine_settings_set_cache_dir",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	embeddingEngineSettingsSetLitertDispatchLibDirFunc = newLazyFun(
-		"litert_lm_embedding_engine_settings_set_litert_dispatch_lib_dir",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	embeddingEngineSettingsSetVisionLitertDispatchLibDirFunc = newLazyFun(
-		"litert_lm_embedding_engine_settings_set_vision_litert_dispatch_lib_dir",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	embeddingEngineSettingsSetAudioLitertDispatchLibDirFunc = newLazyFun(
-		"litert_lm_embedding_engine_settings_set_audio_litert_dispatch_lib_dir",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	embeddingEngineSettingsSetMaxInputLengthFunc = newLazyFun(
-		"litert_lm_embedding_engine_settings_set_max_input_length",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
-	embeddingEngineSettingsSetMinInputLengthFunc = newLazyFun(
-		"litert_lm_embedding_engine_settings_set_min_input_length",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
-	embeddingEngineSettingsSetVisionTokensPerImageFunc = newLazyFun(
-		"litert_lm_embedding_engine_settings_set_vision_tokens_per_image",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
-	embeddingEngineSettingsSetActivationDataTypeFunc = newLazyFun(
-		"litert_lm_embedding_engine_settings_set_activation_data_type",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
+	embeddingEngineSettingsCreateFunc                        = &lazyFun{name: "litert_lm_embedding_engine_settings_create", ret: &ffi.TypeSint32, args: argsPtrPtrPtrPtrPtr}
+	embeddingEngineSettingsDeleteFunc                        = &lazyFun{name: "litert_lm_embedding_engine_settings_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	embeddingEngineSettingsSetNumThreadsFunc                 = &lazyFun{name: "litert_lm_embedding_engine_settings_set_num_threads", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	embeddingEngineSettingsSetAudioNumThreadsFunc            = &lazyFun{name: "litert_lm_embedding_engine_settings_set_audio_num_threads", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	embeddingEngineSettingsSetCacheDirFunc                   = &lazyFun{name: "litert_lm_embedding_engine_settings_set_cache_dir", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	embeddingEngineSettingsSetLitertDispatchLibDirFunc       = &lazyFun{name: "litert_lm_embedding_engine_settings_set_litert_dispatch_lib_dir", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	embeddingEngineSettingsSetVisionLitertDispatchLibDirFunc = &lazyFun{name: "litert_lm_embedding_engine_settings_set_vision_litert_dispatch_lib_dir", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	embeddingEngineSettingsSetAudioLitertDispatchLibDirFunc  = &lazyFun{name: "litert_lm_embedding_engine_settings_set_audio_litert_dispatch_lib_dir", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	embeddingEngineSettingsSetMaxInputLengthFunc             = &lazyFun{name: "litert_lm_embedding_engine_settings_set_max_input_length", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	embeddingEngineSettingsSetMinInputLengthFunc             = &lazyFun{name: "litert_lm_embedding_engine_settings_set_min_input_length", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	embeddingEngineSettingsSetVisionTokensPerImageFunc       = &lazyFun{name: "litert_lm_embedding_engine_settings_set_vision_tokens_per_image", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	embeddingEngineSettingsSetActivationDataTypeFunc         = &lazyFun{name: "litert_lm_embedding_engine_settings_set_activation_data_type", ret: &ffi.TypeSint32, args: argsPtrSint32}
 
 	// ---- Embedding Options ----
-	embeddingOptionsCreateFunc = newLazyFun(
-		"litert_lm_embedding_options_create",
-		&ffi.TypeSint32, &ffi.TypePointer)
-	embeddingOptionsDeleteFunc = newLazyFun(
-		"litert_lm_embedding_options_delete",
-		&ffi.TypeVoid, &ffi.TypePointer)
-	embeddingOptionsSetNormalizeFunc = newLazyFun(
-		"litert_lm_embedding_options_set_normalize",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeUint8)
-	embeddingOptionsGetNormalizeFunc = newLazyFun(
-		"litert_lm_embedding_options_get_normalize",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	embeddingOptionsSetInsertSpecialTokensFunc = newLazyFun(
-		"litert_lm_embedding_options_set_insert_special_tokens",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeUint8)
-	embeddingOptionsGetInsertSpecialTokensFunc = newLazyFun(
-		"litert_lm_embedding_options_get_insert_special_tokens",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	embeddingOptionsSetInputOverflowStrategyFunc = newLazyFun(
-		"litert_lm_embedding_options_set_input_overflow_strategy",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
-	embeddingOptionsGetInputOverflowStrategyFunc = newLazyFun(
-		"litert_lm_embedding_options_get_input_overflow_strategy",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	embeddingOptionsSetOutputSizeFunc = newLazyFun(
-		"litert_lm_embedding_options_set_output_size",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
-	embeddingOptionsGetOutputSizeFunc = newLazyFun(
-		"litert_lm_embedding_options_get_output_size",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	embeddingOptionsSetVisionTokensPerImageFunc = newLazyFun(
-		"litert_lm_embedding_options_set_vision_tokens_per_image",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeSint32)
-	embeddingOptionsGetVisionTokensPerImageFunc = newLazyFun(
-		"litert_lm_embedding_options_get_vision_tokens_per_image",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
+	embeddingOptionsCreateFunc                   = &lazyFun{name: "litert_lm_embedding_options_create", ret: &ffi.TypeSint32, args: argsPtr}
+	embeddingOptionsDeleteFunc                   = &lazyFun{name: "litert_lm_embedding_options_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	embeddingOptionsSetNormalizeFunc             = &lazyFun{name: "litert_lm_embedding_options_set_normalize", ret: &ffi.TypeSint32, args: argsPtrUint8}
+	embeddingOptionsGetNormalizeFunc             = &lazyFun{name: "litert_lm_embedding_options_get_normalize", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	embeddingOptionsSetInsertSpecialTokensFunc   = &lazyFun{name: "litert_lm_embedding_options_set_insert_special_tokens", ret: &ffi.TypeSint32, args: argsPtrUint8}
+	embeddingOptionsGetInsertSpecialTokensFunc   = &lazyFun{name: "litert_lm_embedding_options_get_insert_special_tokens", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	embeddingOptionsSetInputOverflowStrategyFunc = &lazyFun{name: "litert_lm_embedding_options_set_input_overflow_strategy", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	embeddingOptionsGetInputOverflowStrategyFunc = &lazyFun{name: "litert_lm_embedding_options_get_input_overflow_strategy", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	embeddingOptionsSetOutputSizeFunc            = &lazyFun{name: "litert_lm_embedding_options_set_output_size", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	embeddingOptionsGetOutputSizeFunc            = &lazyFun{name: "litert_lm_embedding_options_get_output_size", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	embeddingOptionsSetVisionTokensPerImageFunc  = &lazyFun{name: "litert_lm_embedding_options_set_vision_tokens_per_image", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	embeddingOptionsGetVisionTokensPerImageFunc  = &lazyFun{name: "litert_lm_embedding_options_get_vision_tokens_per_image", ret: &ffi.TypeSint32, args: argsPtrPtr}
 
 	// ---- Embedding Response & Responses ----
-	embeddingResponseDeleteFunc = newLazyFun(
-		"litert_lm_embedding_response_delete",
-		&ffi.TypeVoid, &ffi.TypePointer)
-	embeddingResponseGetSizeFunc = newLazyFun(
-		"litert_lm_embedding_response_get_size",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	embeddingResponseGetValuesFunc = newLazyFun(
-		"litert_lm_embedding_response_get_values",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	embeddingResponsesDeleteFunc = newLazyFun(
-		"litert_lm_embedding_responses_delete",
-		&ffi.TypeVoid, &ffi.TypePointer)
-	embeddingResponsesGetSizeFunc = newLazyFun(
-		"litert_lm_embedding_responses_get_size",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	embeddingResponsesGetAtFunc = newLazyFun(
-		"litert_lm_embedding_responses_get_at",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffiTypeSizeT, &ffi.TypePointer)
+	embeddingResponseDeleteFunc    = &lazyFun{name: "litert_lm_embedding_response_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	embeddingResponseGetSizeFunc   = &lazyFun{name: "litert_lm_embedding_response_get_size", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	embeddingResponseGetValuesFunc = &lazyFun{name: "litert_lm_embedding_response_get_values", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	embeddingResponsesDeleteFunc   = &lazyFun{name: "litert_lm_embedding_responses_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	embeddingResponsesGetSizeFunc  = &lazyFun{name: "litert_lm_embedding_responses_get_size", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	embeddingResponsesGetAtFunc    = &lazyFun{name: "litert_lm_embedding_responses_get_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
 
 	// ---- Embedding Engine ----
-	embeddingEngineCreateFunc = newLazyFun(
-		"litert_lm_embedding_engine_create",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	embeddingEngineDeleteFunc = newLazyFun(
-		"litert_lm_embedding_engine_delete",
-		&ffi.TypeVoid, &ffi.TypePointer)
-	embeddingEngineComputeEmbeddingFunc = newLazyFun(
-		"litert_lm_embedding_engine_compute_embedding",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // engine
-		&ffi.TypePointer, // inputs
-		&ffiTypeSizeT,    // num_inputs
-		&ffi.TypePointer, // options (nullable)
-		&ffi.TypePointer, // out_response
-	)
-	embeddingEngineComputeEmbeddingBatchFunc = newLazyFun(
-		"litert_lm_embedding_engine_compute_embedding_batch",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // engine
-		&ffi.TypePointer, // inputs_batch
-		&ffi.TypePointer, // num_inputs_per_batch
-		&ffiTypeSizeT,    // batch_size
-		&ffi.TypePointer, // options (nullable)
-		&ffi.TypePointer, // out_responses
-	)
+	embeddingEngineCreateFunc                = &lazyFun{name: "litert_lm_embedding_engine_create", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	embeddingEngineDeleteFunc                = &lazyFun{name: "litert_lm_embedding_engine_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	embeddingEngineComputeEmbeddingFunc      = &lazyFun{name: "litert_lm_embedding_engine_compute_embedding", ret: &ffi.TypeSint32, args: argsPtrPtrSizeTPtrPtr}
+	embeddingEngineComputeEmbeddingBatchFunc = &lazyFun{name: "litert_lm_embedding_engine_compute_embedding_batch", ret: &ffi.TypeSint32, args: argsPtrPtrPtrSizeTPtrPtr}
 
 	// ---- Differential Model Sync (c/model_sync.h, C API 1.1.0+) ----
-	modelSyncRangeWriterWriteFunc = newLazyFun(
-		"litert_lm_model_sync_range_writer_write",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // writer
-		&ffi.TypePointer, // data
-		&ffiTypeSizeT,    // size
-	)
-	modelSyncRangeWriterSetErrorFunc = newLazyFun(
-		"litert_lm_model_sync_range_writer_set_error",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // writer
-		&ffi.TypePointer, // message
-	)
-	modelSyncOptionsCreateFunc = newLazyFun(
-		"litert_lm_model_sync_options_create",
-		&ffi.TypeSint32, &ffi.TypePointer)
-	modelSyncOptionsDeleteFunc = newLazyFun(
-		"litert_lm_model_sync_options_delete",
-		&ffi.TypeVoid, &ffi.TypePointer)
-	modelSyncOptionsSetFullDownloadThresholdFunc = newLazyFun(
-		"litert_lm_model_sync_options_set_full_download_threshold",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeDouble)
-	modelSyncOptionsSetCleanFunc = newLazyFun(
-		"litert_lm_model_sync_options_set_clean",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeUint8)
-	modelSyncOptionsSetCheckDiskSpaceFunc = newLazyFun(
-		"litert_lm_model_sync_options_set_check_disk_space",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeUint8)
-	modelSyncOptionsSetAllowOfflineFallbackFunc = newLazyFun(
-		"litert_lm_model_sync_options_set_allow_offline_fallback",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeUint8)
-	modelSyncPlanCreateFromFileFunc = newLazyFun(
-		"litert_lm_model_sync_plan_create_from_file",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // local_model_path (nullable)
-		&ffi.TypePointer, // remote_fetcher callback
-		&ffi.TypePointer, // user_data
-		&ffi.TypePointer, // options (nullable)
-		&ffi.TypePointer, // out_plan
-	)
-	modelSyncPlanDeleteFunc = newLazyFun(
-		"litert_lm_model_sync_plan_delete",
-		&ffi.TypeVoid, &ffi.TypePointer)
-	modelSyncPlanIsUpToDateFunc = newLazyFun(
-		"litert_lm_model_sync_plan_is_up_to_date",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	modelSyncPlanGetBytesToDownloadFunc = newLazyFun(
-		"litert_lm_model_sync_plan_get_bytes_to_download",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	modelSyncPlanGetBytesToReuseFunc = newLazyFun(
-		"litert_lm_model_sync_plan_get_bytes_to_reuse",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	modelSyncPlanGetTotalRemoteSizeFunc = newLazyFun(
-		"litert_lm_model_sync_plan_get_total_remote_size",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	modelSyncPlanFormatFunc = newLazyFun(
-		"litert_lm_model_sync_plan_format",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	modelSyncUpdateFunc = newLazyFun(
-		"litert_lm_model_sync_update",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // local_model_path (nullable)
-		&ffi.TypePointer, // output_model_path
-		&ffi.TypePointer, // remote_fetcher callback
-		&ffi.TypePointer, // user_data
-		&ffi.TypePointer, // options (nullable)
-	)
-	modelSyncCacheSyncFunc = newLazyFun(
-		"litert_lm_model_sync_cache_sync",
-		&ffi.TypeSint32,
-		&ffi.TypePointer, // cache_dir
-		&ffi.TypePointer, // model_id
-		&ffi.TypePointer, // remote_fetcher callback
-		&ffi.TypePointer, // user_data
-		&ffi.TypePointer, // options (nullable)
-		&ffi.TypePointer, // out_result
-	)
-	modelSyncResultDeleteFunc = newLazyFun(
-		"litert_lm_model_sync_result_delete",
-		&ffi.TypeVoid, &ffi.TypePointer)
-	modelSyncResultGetCachedPathFunc = newLazyFun(
-		"litert_lm_model_sync_result_get_cached_path",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
+	modelSyncRangeWriterWriteFunc                = &lazyFun{name: "litert_lm_model_sync_range_writer_write", ret: &ffi.TypeSint32, args: argsPtrPtrSizeT}
+	modelSyncRangeWriterSetErrorFunc             = &lazyFun{name: "litert_lm_model_sync_range_writer_set_error", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	modelSyncOptionsCreateFunc                   = &lazyFun{name: "litert_lm_model_sync_options_create", ret: &ffi.TypeSint32, args: argsPtr}
+	modelSyncOptionsDeleteFunc                   = &lazyFun{name: "litert_lm_model_sync_options_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	modelSyncOptionsSetFullDownloadThresholdFunc = &lazyFun{name: "litert_lm_model_sync_options_set_full_download_threshold", ret: &ffi.TypeSint32, args: argsPtrDouble}
+	modelSyncOptionsSetCleanFunc                 = &lazyFun{name: "litert_lm_model_sync_options_set_clean", ret: &ffi.TypeSint32, args: argsPtrUint8}
+	modelSyncOptionsSetCheckDiskSpaceFunc        = &lazyFun{name: "litert_lm_model_sync_options_set_check_disk_space", ret: &ffi.TypeSint32, args: argsPtrUint8}
+	modelSyncOptionsSetAllowOfflineFallbackFunc  = &lazyFun{name: "litert_lm_model_sync_options_set_allow_offline_fallback", ret: &ffi.TypeSint32, args: argsPtrUint8}
+	modelSyncPlanCreateFromFileFunc              = &lazyFun{name: "litert_lm_model_sync_plan_create_from_file", ret: &ffi.TypeSint32, args: argsPtrPtrPtrPtrPtr}
+	modelSyncPlanDeleteFunc                      = &lazyFun{name: "litert_lm_model_sync_plan_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	modelSyncPlanIsUpToDateFunc                  = &lazyFun{name: "litert_lm_model_sync_plan_is_up_to_date", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	modelSyncPlanGetBytesToDownloadFunc          = &lazyFun{name: "litert_lm_model_sync_plan_get_bytes_to_download", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	modelSyncPlanGetBytesToReuseFunc             = &lazyFun{name: "litert_lm_model_sync_plan_get_bytes_to_reuse", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	modelSyncPlanGetTotalRemoteSizeFunc          = &lazyFun{name: "litert_lm_model_sync_plan_get_total_remote_size", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	modelSyncPlanFormatFunc                      = &lazyFun{name: "litert_lm_model_sync_plan_format", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	modelSyncUpdateFunc                          = &lazyFun{name: "litert_lm_model_sync_update", ret: &ffi.TypeSint32, args: argsPtrPtrPtrPtrPtr}
+	modelSyncCacheSyncFunc                       = &lazyFun{name: "litert_lm_model_sync_cache_sync", ret: &ffi.TypeSint32, args: argsPtrPtrPtrPtrPtrPtr}
+	modelSyncResultDeleteFunc                    = &lazyFun{name: "litert_lm_model_sync_result_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	modelSyncResultGetCachedPathFunc             = &lazyFun{name: "litert_lm_model_sync_result_get_cached_path", ret: &ffi.TypeSint32, args: argsPtrPtr}
 
 	// ---- Experimental Hooks (c/experimental.h) ----
-	experimentalEngineUpdateGpuEnableMetalResidencySetFunc = newLazyFun(
-		"litert_lm_experimental_engine_update_gpu_enable_metal_residency_set",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeUint8)
-	experimentalEngineSettingsSetEnableDebuggerFunc = newLazyFun(
-		"litert_lm_experimental_engine_settings_set_enable_debugger",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypeUint8)
-	experimentalSessionGetDebugInfoFunc = newLazyFun(
-		"litert_lm_experimental_session_get_debug_info",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	experimentalConversationGetSessionDebugInfoFunc = newLazyFun(
-		"litert_lm_experimental_conversation_get_session_debug_info",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
-	experimentalSessionDebugInfoDeleteFunc = newLazyFun(
-		"litert_lm_experimental_session_debug_info_delete",
-		&ffi.TypeVoid, &ffi.TypePointer)
-	experimentalSessionDebugInfoGetCaptureDirFunc = newLazyFun(
-		"litert_lm_experimental_session_debug_info_get_capture_dir",
-		&ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer)
+	experimentalEngineUpdateGpuEnableMetalResidencySetFunc = &lazyFun{name: "litert_lm_experimental_engine_update_gpu_enable_metal_residency_set", ret: &ffi.TypeSint32, args: argsPtrUint8}
+	experimentalEngineSettingsSetEnableDebuggerFunc        = &lazyFun{name: "litert_lm_experimental_engine_settings_set_enable_debugger", ret: &ffi.TypeSint32, args: argsPtrUint8}
+	experimentalSessionGetDebugInfoFunc                    = &lazyFun{name: "litert_lm_experimental_session_get_debug_info", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	experimentalConversationGetSessionDebugInfoFunc        = &lazyFun{name: "litert_lm_experimental_conversation_get_session_debug_info", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	experimentalSessionDebugInfoDeleteFunc                 = &lazyFun{name: "litert_lm_experimental_session_debug_info_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	experimentalSessionDebugInfoGetCaptureDirFunc          = &lazyFun{name: "litert_lm_experimental_session_debug_info_get_capture_dir", ret: &ffi.TypeSint32, args: argsPtrPtr}
 )
 
 // loadFuncs stashes the opened library so lazyFun can resolve symbols
 // against it on first call. Symbol lookup itself happens lazily —
 // missing symbols return StatusUnimplemented errors when their wrapper is
 // actually invoked.
-func loadFuncs(lib ffi.Lib) error {
+func loadFuncs(lib ffi.Lib) {
 	rt.setMainLib(lib, true)
-	return nil
 }

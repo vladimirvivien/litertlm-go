@@ -9,7 +9,6 @@ import (
 // It wraps the JSON document surfaced by the C API.
 type Reply struct {
 	raw       string
-	role      string
 	content   []replyContentPart
 	toolCalls []ToolCall
 }
@@ -66,19 +65,17 @@ func (r *Reply) Raw() string {
 // strips Gemma 4 quote markers (`<|"|>`) from any string-typed tool arguments.
 func parseReply(raw string) (*Reply, error) {
 	var msg struct {
-		Role      string             `json:"role"`
 		Content   []replyContentPart `json:"content,omitempty"`
 		ToolCalls []ToolCall         `json:"tool_calls,omitempty"`
 	}
 	if err := json.Unmarshal([]byte(raw), &msg); err != nil {
-		return nil, fmt.Errorf("litertlm: parse reply: %w (raw=%s)", err, raw)
+		return nil, fmt.Errorf("litertlm: parse reply: %w (raw=%s)", err, truncateForErr(raw, 256))
 	}
 
 	stripToolQuoteMarkers(msg.ToolCalls)
 
 	return &Reply{
 		raw:       raw,
-		role:      msg.Role,
 		content:   msg.Content,
 		toolCalls: msg.ToolCalls,
 	}, nil

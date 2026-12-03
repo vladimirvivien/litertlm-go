@@ -3,6 +3,8 @@ package litertlm
 import (
 	"context"
 	"errors"
+	"net/http"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -40,6 +42,12 @@ func TestCaptureToolName_DistinctPerType(t *testing.T) {
 	b := captureToolName[captureAddress]()
 	if a == b {
 		t.Errorf("distinct types produced the same capture name: %q", a)
+	}
+
+	localClient := captureToolNameForType(reflect.TypeFor[Client]())
+	httpClient := captureToolNameForType(reflect.TypeFor[http.Client]())
+	if localClient == httpClient {
+		t.Errorf("cross-package types with same short name Client collided: %q", localClient)
 	}
 }
 

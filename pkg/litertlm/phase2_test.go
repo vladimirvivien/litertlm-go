@@ -168,7 +168,7 @@ func TestPhase2_OptionsAndCloning(t *testing.T) {
 		t.Errorf("thinking = %+v", chCfg.thinking)
 	}
 
-	ids := []int{10, 20}
+	ids := []int32{10, 20}
 	rtCfg := resolveRuntimeConfig([]RuntimeOption{
 		WithTurnThinking(ThinkingConfig{Enabled: false}),
 		WithConstraint(ConstraintRegex, `[0-9]+`),
@@ -194,7 +194,7 @@ func TestPhase2_OptionsAndCloning(t *testing.T) {
 	if rtCfg.noRepeatNgram == nil || rtCfg.noRepeatNgram.NgramSize != 3 {
 		t.Errorf("noRepeatNgram = %+v", rtCfg.noRepeatNgram)
 	}
-	if rtCfg.suppressTokens == nil || !slices.Equal(rtCfg.suppressTokens.TokenIDs, []int{10, 20}) {
+	if rtCfg.suppressTokens == nil || !slices.Equal(rtCfg.suppressTokens.TokenIDs, []int32{10, 20}) {
 		t.Errorf("suppressTokens = %+v, want defensive clone", rtCfg.suppressTokens)
 	}
 }
@@ -214,7 +214,12 @@ func TestToolChoice_JSON(t *testing.T) {
 		{"allowed_tools", ToolChoiceAllowedTools("required", "a", "b"), `{"allowed_tools":{"mode":"required","tools":[{"function":{"name":"a"},"type":"function"},{"function":{"name":"b"},"type":"function"}]},"type":"allowed_tools"}`, false},
 		{"allowed_tools_default_mode", ToolChoiceAllowedTools("", "only_tool"), `{"allowed_tools":{"mode":"auto","tools":[{"function":{"name":"only_tool"},"type":"function"}]},"type":"allowed_tools"}`, false},
 		{"allowed_tools_empty_names", ToolChoiceAllowedTools("auto"), "", true},
+		{"allowed_tools_invalid_mode", ToolChoiceAllowedTools("invalid", "a"), "", true},
+		{"allowed_tools_empty_entry", ToolChoiceAllowedTools("auto", ""), "", true},
+		{"function_empty_name", ToolChoiceFunction(""), "", true},
 		{"raw_json", ToolChoiceRawJSON(`"none"`), `"none"`, false},
+		{"raw_json_empty", ToolChoiceRawJSON(""), "", true},
+		{"raw_json_invalid", ToolChoiceRawJSON("{bad"), "", true},
 	}
 
 	for _, tc := range tests {
@@ -282,13 +287,13 @@ func TestPhase2_GenericFFIHelpers(t *testing.T) {
 			return uintptr(StatusOk)
 		})
 		var cif ffi.Cif
-		if st := ffi.PrepCif(&cif, ffi.DefaultAbi, 3, &ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer, &ffiTypeSizeT); st != ffi.OK {
+		if st := ffi.PrepCif(&cif, ffi.DefaultAbi, 3, &ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer, ffiTypeSizeT); st != ffi.OK {
 			t.Fatalf("PrepCif: %v", st)
 		}
 		lf := &lazyFun{
 			name: "stub_set_strs",
 			ret:  &ffi.TypeSint32,
-			args: []*ffi.Type{&ffi.TypePointer, &ffi.TypePointer, &ffiTypeSizeT},
+			args: argsPtrPtrSizeT,
 			fun:  ffi.Fun{Addr: cb, Cif: &cif},
 		}
 		lf.once.Do(func() {})

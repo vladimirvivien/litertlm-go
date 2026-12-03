@@ -52,7 +52,7 @@ func TestFetchLib_LiveDownloadAndBind(t *testing.T) {
 			litertlm.WithLib(existingLib),
 			litertlm.WithModel(modelPath),
 			litertlm.WithBackend("cpu"),
-			litertlm.WithMaxTokens(256),
+			litertlm.WithMaxTokens(1024),
 		)
 		if err != nil {
 			t.Fatalf("litertlm.New failed: %v", err)

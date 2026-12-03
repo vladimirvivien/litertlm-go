@@ -1,10 +1,14 @@
 package litertlm
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"sync"
 	"unsafe"
 )
+
+var missingLogLevelWarnOnce sync.Once
 
 // SetMinLogLevel sets the process-global minimum severity LiteRT-LM
 // will emit. Pass any of LogVerbose, LogDebug, LogInfo, LogWarning,
@@ -20,22 +24,25 @@ import (
 // request is dropped with a single warning to stderr and the engine retains
 // its previous threshold.
 func SetMinLogLevel(level LogLevel) {
-	rt.loadMu.Lock()
-	defer rt.loadMu.Unlock()
-	if !rt.isLoaded() {
-		rt.stateMu.Lock()
-		rt.pendingLogLevel = new(level)
-		rt.stateMu.Unlock()
+	if !rt.setPendingLogLevelIfUnloaded(level) {
 		return
 	}
 	applyLogLevel(level)
 }
 
-// applyLogLevel invokes the C-side setter and logs to stderr if the symbol
-// is unavailable in the loaded library.
+// applyLogLevel invokes the C-side setter, checks C status, and logs a single
+// warning to stderr when the symbol is unavailable in the loaded library.
 func applyLogLevel(level LogLevel) {
-	var status int32
-	if err := setMinLogLevelFunc.callErr(unsafe.Pointer(&status), unsafe.Pointer(new(int32(level)))); err != nil {
-		fmt.Fprintf(os.Stderr, "litertlm: SetMinLogLevel(%s) dropped: %v\n", level, err)
+	lv := int32(level)
+	err := callStatus(setMinLogLevelFunc, "set_min_log_level", unsafe.Pointer(&lv))
+	if err == nil {
+		return
 	}
+	if errors.Is(err, ErrUnimplemented) {
+		missingLogLevelWarnOnce.Do(func() {
+			fmt.Fprintf(os.Stderr, "litertlm: SetMinLogLevel(%s) dropped: %v\n", level, err)
+		})
+		return
+	}
+	fmt.Fprintf(os.Stderr, "litertlm: SetMinLogLevel(%s) failed: %v\n", level, err)
 }

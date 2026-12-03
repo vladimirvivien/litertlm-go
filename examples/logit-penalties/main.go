@@ -65,10 +65,6 @@ func main() {
 		fmt.Fprintf(os.Stderr, "tokenize: %v\n", err)
 		os.Exit(1)
 	}
-	suppressIDs := make([]int, len(toks))
-	for i, id := range toks {
-		suppressIDs[i] = int(id)
-	}
 
 	chat, err := client.NewChat(ctx)
 	if err != nil {
@@ -98,7 +94,7 @@ func main() {
 	}
 	fmt.Println(reply1.Text())
 
-	fmt.Printf("=== WithSuppressTokens (suppressing token IDs %v for \"blue\") ===\n", suppressIDs)
+	fmt.Printf("=== WithSuppressTokens (suppressing token IDs %v for \"blue\") ===\n", toks)
 	chat2, err := client.NewChat(ctx)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "new chat 2: %v\n", err)
@@ -109,7 +105,7 @@ func main() {
 	reply2, err := chat2.Send(ctx,
 		"Name three colors of the rainbow.",
 		litertlm.WithMaxOutputTokens(48),
-		litertlm.WithSuppressTokens(suppressIDs...),
+		litertlm.WithSuppressTokens(toks...),
 	)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "suppress tokens send: %v\n", err)

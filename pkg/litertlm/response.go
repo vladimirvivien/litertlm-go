@@ -8,9 +8,9 @@ type Response struct {
 	bench *Benchmark
 }
 
-// newTextResponse constructs a Response carrying a single text candidate.
-func newTextResponse(s string) *Response {
-	return &Response{text: s}
+// newTextResponse constructs a Response carrying a single text candidate and optional benchmark.
+func newTextResponse(s string, bench *Benchmark) *Response {
+	return &Response{text: s, bench: bench}
 }
 
 // Text returns the first candidate's text, or "" on nil/empty Response.

@@ -2,6 +2,8 @@ package litertlm
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 )
 
@@ -210,5 +212,54 @@ func TestEmbeddingClient_ValidationAndOptions(t *testing.T) {
 		cCfg.maxInputLength == nil || *cCfg.maxInputLength != 256 ||
 		cCfg.minInputLength == nil || *cCfg.minInputLength != 32 {
 		t.Errorf("unexpected embedding clientConfig options: %+v", cCfg)
+	}
+}
+
+func TestNewEmbeddingClient_ValidationAndEnvFallback(t *testing.T) {
+	ctx := context.Background()
+	incompatible := []struct {
+		name string
+		opt  Option
+	}{
+		{"model FD", WithModelFD(9)},
+		{"ynnpack backend", WithBackend("ynnpack")},
+		{"max tokens", WithMaxTokens(512)},
+		{"prefill chunk size", WithPrefillChunkSize(128)},
+		{"speculative enabled", WithSpeculativeDecodingEnabled(true)},
+		{"speculative cfg", WithSpeculativeDecoding(SpeculativeDecodingConfig{Mode: SpeculativeDecodingOn})},
+		{"benchmark", WithBenchmarkEnabled()},
+		{"parallel loading", WithParallelSectionLoading(true)},
+		{"ynnpack opt", WithYNNPACK(true)},
+		{"metal residency", WithMetalResidencySet(true)},
+		{"gpu sync steps", WithGPUDecodeStepsPerSync(2)},
+		{"gpu weight wait", WithGPUWaitForWeightUploads(true)},
+		{"ringbuffers", WithRingbuffersLocalAttention(true)},
+		{"single threaded", WithSingleThreadedExecution(true)},
+		{"debugger", WithDebuggerEnabled(true)},
+		{"signatures", WithSelectedSignatures("sig")},
+		{"max images", WithMaxImages(2)},
+		{"default sampler", WithDefaultSampler(DefaultSamplerParams())},
+		{"lora rank", WithLoRARank(8)},
+		{"supported lora", WithSupportedLoRARanks([]int{8})},
+		{"audio lora", WithAudioLoRARank(4)},
+		{"supported audio lora", WithSupportedAudioLoRARanks([]int{4})},
+	}
+	for _, tc := range incompatible {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := NewEmbeddingClient(ctx, WithModel("m.litertlm"), tc.opt)
+			if !errors.Is(err, ErrInvalidArgument) {
+				t.Errorf("NewEmbeddingClient(%s) err = %v, want ErrInvalidArgument", tc.name, err)
+			}
+		})
+	}
+
+	t.Setenv(envModel, "embed-from-env.litertlm")
+	t.Setenv(envLib, "")
+	_, err := NewEmbeddingClient(ctx, WithLib(t.TempDir()), WithModel(""))
+	if err == nil {
+		t.Fatal("expected library load error")
+	}
+	if strings.Contains(err.Error(), "model path required") {
+		t.Errorf("WithModel(\"\") cleared env fallback instead of restoring LITERTLM_MODEL: %v", err)
 	}
 }

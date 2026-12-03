@@ -34,12 +34,15 @@ func ResolveModelIdentifierWithVariant(raw string, variant string) (ResolvedTarg
 			return ResolvedTarget{}, fmt.Errorf("modelfetch: invalid URL %q: %w", raw, err)
 		}
 		filename := path.Base(parsed.Path)
-		if filename == "" || filename == "/" || filename == "." {
+		if filename == "" || filename == "/" || filename == "." || filename == ".." {
 			filename = "model.litertlm"
 		}
 
-		if strings.EqualFold(variant, "gpu") && !strings.Contains(filename, "-gpu") && strings.HasSuffix(filename, ".litertlm") {
-			filename = strings.TrimSuffix(filename, ".litertlm") + "-gpu.litertlm"
+		lowerName := strings.ToLower(filename)
+		if v := strings.ToLower(variant); (v == "gpu" || v == "web") &&
+			strings.HasSuffix(lowerName, ".litertlm") &&
+			!strings.Contains(lowerName, "-"+v) {
+			filename = filename[:len(filename)-len(".litertlm")] + "-" + v + ".litertlm"
 			dir := path.Dir(parsed.Path)
 			if dir == "." || dir == "/" {
 				parsed.Path = "/" + filename
@@ -67,30 +70,45 @@ func ResolveModelIdentifierWithVariant(raw string, variant string) (ResolvedTarg
 			case "gpu", "cpu", "web":
 				return resolveRepoWithVariant(repoPart, strings.ToLower(spec))
 			default:
-				// Specific filename
-				filename := spec
-				if !strings.HasSuffix(strings.ToLower(filename), ".litertlm") {
-					filename += ".litertlm"
+				// Specific filename or repo-relative subpath (e.g. "model.litertlm" or "sub/model.litertlm").
+				if strings.Contains(spec, `\`) || hasDotDotSegment(spec) {
+					return ResolvedTarget{}, fmt.Errorf("modelfetch: invalid file specification %q", spec)
+				}
+				relPath := path.Clean(strings.TrimLeft(spec, "/"))
+				if relPath == "." || relPath == ".." || strings.HasPrefix(relPath, "../") {
+					return ResolvedTarget{}, fmt.Errorf("modelfetch: invalid file specification %q", spec)
+				}
+				if !strings.HasSuffix(strings.ToLower(relPath), ".litertlm") {
+					relPath += ".litertlm"
 				}
 				repo := repoPart
 				if !strings.Contains(repo, "/") {
 					repo = "litert-community/" + repo
 				}
 				return ResolvedTarget{
-					URL:      fmt.Sprintf("https://huggingface.co/%s/resolve/main/%s", repo, filename),
-					Filename: filename,
+					URL:      fmt.Sprintf("https://huggingface.co/%s/resolve/main/%s", repo, relPath),
+					Filename: path.Base(relPath),
 				}, nil
 			}
 		}
 	}
 
-	// 4. Check for format: repo_owner/repo_name/filename.litertlm (3+ slash parts ending in .litertlm)
+	// 4. Check for format: repo_owner/repo_name/.../filename.litertlm (3+ slash parts ending in .litertlm)
 	slashParts := strings.Split(clean, "/")
 	if len(slashParts) >= 3 && strings.HasSuffix(strings.ToLower(slashParts[len(slashParts)-1]), ".litertlm") {
+		if slashParts[0] == "" || slashParts[1] == "" || hasDotDotSegment(clean) {
+			return ResolvedTarget{}, fmt.Errorf("modelfetch: invalid model path %q", raw)
+		}
+		for _, seg := range slashParts[2:] {
+			if seg == "" || seg == "." || seg == ".." {
+				return ResolvedTarget{}, fmt.Errorf("modelfetch: invalid model path %q", raw)
+			}
+		}
+		repo := slashParts[0] + "/" + slashParts[1]
+		relPath := strings.Join(slashParts[2:], "/")
 		filename := slashParts[len(slashParts)-1]
-		repo := strings.Join(slashParts[:len(slashParts)-1], "/")
 		return ResolvedTarget{
-			URL:      fmt.Sprintf("https://huggingface.co/%s/resolve/main/%s", repo, filename),
+			URL:      fmt.Sprintf("https://huggingface.co/%s/resolve/main/%s", repo, relPath),
 			Filename: filename,
 		}, nil
 	}
@@ -117,19 +135,17 @@ func resolveRepoWithVariant(repo string, variant string) (ResolvedTarget, error)
 }
 
 func resolveOwnerRepo(owner, rawModel string, variant string) (ResolvedTarget, error) {
-	rawModel = strings.TrimSuffix(rawModel, ".litertlm")
+	if len(rawModel) >= len(".litertlm") && strings.EqualFold(rawModel[len(rawModel)-len(".litertlm"):], ".litertlm") {
+		rawModel = rawModel[:len(rawModel)-len(".litertlm")]
+	}
 
 	// Detect embedded variant in model name if not overridden (e.g. gemma-4-E4B-it-gpu)
 	effectiveVariant := variant
-	if effectiveVariant == "" {
-		if strings.HasSuffix(strings.ToLower(rawModel), "-gpu") {
-			effectiveVariant = "gpu"
-			rawModel = strings.TrimSuffix(rawModel, "-gpu")
-			rawModel = strings.TrimSuffix(rawModel, "-GPU")
-		} else if strings.HasSuffix(strings.ToLower(rawModel), "-cpu") {
-			effectiveVariant = "cpu"
-			rawModel = strings.TrimSuffix(rawModel, "-cpu")
-			rawModel = strings.TrimSuffix(rawModel, "-CPU")
+	if effectiveVariant == "" && len(rawModel) >= 4 {
+		suffix := strings.ToLower(rawModel[len(rawModel)-4:])
+		if suffix == "-gpu" || suffix == "-cpu" {
+			effectiveVariant = suffix[1:]
+			rawModel = rawModel[:len(rawModel)-4]
 		}
 	}
 
@@ -172,4 +188,13 @@ func resolveOwnerRepo(owner, rawModel string, variant string) (ResolvedTarget, e
 
 func resolveShorthand(rawModel string, variant string) (ResolvedTarget, error) {
 	return resolveOwnerRepo("litert-community", rawModel, variant)
+}
+
+func hasDotDotSegment(p string) bool {
+	for seg := range strings.SplitSeq(strings.ReplaceAll(p, `\`, "/"), "/") {
+		if seg == ".." {
+			return true
+		}
+	}
+	return false
 }

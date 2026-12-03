@@ -117,7 +117,7 @@ Inspect the loaded C API version at runtime with `litertlm.APIVersion()`. Native
 
 Adjust Metal GPU weight residency at runtime with `client.SetMetalResidency(enable)` (active on Apple Metal GPU backends; safely ignored on other platforms or CPU execution). See [`examples/metal-residency/`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/metal-residency).
 
-When `WithDebuggerEnabled(true)` is paired with a writable `WithCacheDir` on C API `1.1+`, query relative capture directories using `chat.DebugCaptureDir()` or `session.DebugCaptureDir()`. Captures contain unencrypted prompt/decoded text and activation tensors; remove capture directories manually after diagnostics. See [`examples/debugger/`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/debugger).
+When `WithDebuggerEnabled(true)` is paired with a writable disk `WithCacheDir` (not empty, `":memory"`, or `":nocache"`) on C API `1.1+`, query relative capture directories using `chat.DebugCaptureDir()` or `session.DebugCaptureDir()`. `New()` rejects `WithDebuggerEnabled(true)` with `ErrInvalidArgument` when no writable disk cache directory is configured. Captures contain unencrypted prompt/decoded text and activation tensors; remove capture directories manually after diagnostics. See [`examples/debugger/`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/debugger).
 
 ## Client methods
 ### `Generate(ctx, prompt, opts...)`
@@ -191,9 +191,11 @@ if err != nil { return err }
 fmt.Println(resp.Text())          // Generated reply text
 fmt.Println(resp.NumCandidates()) // Number of candidates present (1 when non-empty)
 if b := resp.Benchmark(); b != nil && len(b.DecodeTokensPerSec) > 0 {
-    fmt.Printf("kv_cap=%d decode=%.1f tok/s\n", b.MaxNumTokens, b.DecodeTokensPerSec[0])
+    fmt.Printf("kv_cap=%d init=%s decode=%.1f tok/s\n", b.MaxNumTokens, b.TotalInitTime, b.DecodeTokensPerSec[0])
 }
 ```
+
+On LiteRT-LM `v0.20.0+` (`1.1.0+`), `b.TotalInitTime` reports engine creation time only (excluding session and conversation creation).
 
 For log-probability candidate scoring or per-token scores and lengths, use `Session.ScoreTexts` with low-level `Responses.Score` and `Responses.TokenLength` (see [Low-level API](low-level.md)).
 

@@ -54,13 +54,20 @@ type modelSyncConfig struct {
 	err                   error
 }
 
+func validateFullDownloadThreshold(threshold float64) error {
+	if math.IsNaN(threshold) || threshold < 0 || threshold > 1 {
+		return fmt.Errorf("invalid full-download threshold %v (want [0.0, 1.0])", threshold)
+	}
+	return nil
+}
+
 // WithFullDownloadThreshold sets the changed-byte ratio in [0.0, 1.0] above
 // which differential sync falls back to a full download (C default: 0.80;
 // 0.0 disables threshold fallback).
 func WithFullDownloadThreshold(threshold float64) ModelSyncOption {
 	return func(c *modelSyncConfig) {
-		if math.IsNaN(threshold) || threshold < 0 || threshold > 1 {
-			c.err = fmt.Errorf("litertlm: invalid full-download threshold %v (want [0.0, 1.0])", threshold)
+		if err := validateFullDownloadThreshold(threshold); err != nil {
+			c.err = fmt.Errorf("litertlm: %w", err)
 			return
 		}
 		c.fullDownloadThreshold = new(threshold)
@@ -112,12 +119,18 @@ var (
 
 // modelSyncTrampoline matches LiteRtLmModelSyncRangeFetcherCallback:
 // LiteRtLmStatusCode (*)(uint64_t offset, uint64_t length, LiteRtLmModelSyncRangeWriter* writer, void* user_data)
-func modelSyncTrampoline(offset, length, writer, userData uintptr) uintptr {
+func modelSyncTrampoline(offset, length, writer, userData uintptr) (ret uintptr) {
 	state, ok := modelSyncRegistry.Lookup(userData)
 	if !ok || state == nil || state.fetcher == nil || writer == 0 {
 		return uintptr(StatusInvalidArgument)
 	}
 	w := ModelSyncRangeWriter(writer)
+	defer func() {
+		if r := recover(); r != nil {
+			_ = w.SetError(fmt.Sprintf("panic in RangeFetcher: %v", r))
+			ret = uintptr(StatusInternal)
+		}
+	}()
 	err := state.fetcher.FetchRange(state.ctx, uint64(offset), uint64(length), w)
 	if err == nil {
 		return uintptr(StatusOk)
@@ -168,62 +181,22 @@ func mapRangeFetchError(err error) StatusCode {
 		}
 		return StatusUnavailable
 	}
-	for _, entry := range []struct {
-		sentinel error
-		code     StatusCode
-	}{
-		{ErrUnavailable, StatusUnavailable},
-		{ErrDeadlineExceeded, StatusDeadlineExceeded},
-		{ErrCancelled, StatusCancelled},
-		{ErrNotFound, StatusNotFound},
-		{ErrAlreadyExists, StatusAlreadyExists},
-		{ErrPermissionDenied, StatusPermissionDenied},
-		{ErrUnauthenticated, StatusUnauthenticated},
-		{ErrOutOfRange, StatusOutOfRange},
-		{ErrDataLoss, StatusDataLoss},
-		{ErrResourceExhausted, StatusResourceExhausted},
-		{ErrFailedPrecondition, StatusFailedPrecondition},
-		{ErrAborted, StatusAborted},
-		{ErrInvalidArgument, StatusInvalidArgument},
-		{ErrUnimplemented, StatusUnimplemented},
-		{ErrUnknown, StatusUnknown},
-	} {
-		if errors.Is(err, entry.sentinel) {
-			return entry.code
+	for code := StatusCode(1); int(code) < len(statusSentinels); code++ {
+		if errors.Is(err, statusSentinels[code]) {
+			return code
 		}
 	}
 	return StatusInternal
 }
 
 var callRangeWriterWrite = func(w ModelSyncRangeWriter, dataPtr unsafe.Pointer, size uint64) error {
-	var status int32
-	if err := modelSyncRangeWriterWriteFunc.callErr(
-		unsafe.Pointer(&status),
-		unsafe.Pointer(&w),
-		unsafe.Pointer(&dataPtr),
-		unsafe.Pointer(&size),
-	); err != nil {
-		return err
-	}
-	if code := StatusCode(status); code != StatusOk {
-		return &CError{Op: "model_sync_range_writer_write", Code: code}
-	}
-	return nil
+	return callStatus(modelSyncRangeWriterWriteFunc, "model_sync_range_writer_write",
+		unsafe.Pointer(&w), unsafe.Pointer(&dataPtr), unsafe.Pointer(&size))
 }
 
 var callRangeWriterSetError = func(w ModelSyncRangeWriter, msgPtr *byte) error {
-	var status int32
-	if err := modelSyncRangeWriterSetErrorFunc.callErr(
-		unsafe.Pointer(&status),
-		unsafe.Pointer(&w),
-		unsafe.Pointer(&msgPtr),
-	); err != nil {
-		return err
-	}
-	if code := StatusCode(status); code != StatusOk {
-		return &CError{Op: "model_sync_range_writer_set_error", Code: code}
-	}
-	return nil
+	return callStatus(modelSyncRangeWriterSetErrorFunc, "model_sync_range_writer_set_error",
+		unsafe.Pointer(&w), unsafe.Pointer(&msgPtr))
 }
 
 // Write streams fetched bytes into the C ModelSync writer handle.
@@ -275,10 +248,10 @@ func (o ModelSyncOptionsHandle) Delete() { deleteHandle(o, modelSyncOptionsDelet
 // sync falls back to downloading the complete remote file.
 func (o ModelSyncOptionsHandle) SetFullDownloadThreshold(threshold float64) error {
 	if o == 0 {
-		return fmt.Errorf("litertlm: model_sync_options_set_full_download_threshold: invalid options")
+		return fmt.Errorf("litertlm: model_sync_options_set_full_download_threshold: invalid model sync options")
 	}
-	if math.IsNaN(threshold) || threshold < 0 || threshold > 1 {
-		return fmt.Errorf("litertlm: model_sync_options_set_full_download_threshold: invalid threshold %v (want [0.0, 1.0])", threshold)
+	if err := validateFullDownloadThreshold(threshold); err != nil {
+		return fmt.Errorf("litertlm: model_sync_options_set_full_download_threshold: %w", err)
 	}
 	return setHandleScalar(o, "model sync options", modelSyncOptionsSetFullDownloadThresholdFunc,
 		"model_sync_options_set_full_download_threshold", threshold)
@@ -516,12 +489,12 @@ func PlanModelSync(ctx context.Context, localPath string, fetcher RangeFetcher, 
 // outputPath using fetcher (requires LiteRT-LM C API 1.1.0+). When localPath ==
 // outputPath, the C runtime updates the file atomically in place.
 func SyncModel(ctx context.Context, localPath, outputPath string, fetcher RangeFetcher, opts ...ModelSyncOption) error {
-	if outputPath == "" {
-		return fmt.Errorf("litertlm: SyncModel: output path required")
-	}
 	cfg, err := prepareHighLevelSync(ctx, fetcher, opts)
 	if err != nil {
 		return err
+	}
+	if outputPath == "" {
+		return fmt.Errorf("litertlm: SyncModel: output path required")
 	}
 	return withModelSyncOptions(cfg, func(optHandle ModelSyncOptionsHandle) error {
 		return ModelSyncUpdate(ctx, localPath, outputPath, fetcher, optHandle)
@@ -532,15 +505,15 @@ func SyncModel(ctx context.Context, localPath, outputPath string, fetcher RangeF
 // modelID within cacheDir using fetcher, and returns the cached model path
 // (requires LiteRT-LM C API 1.1.0+).
 func SyncModelCache(ctx context.Context, cacheDir, modelID string, fetcher RangeFetcher, opts ...ModelSyncOption) (string, error) {
+	cfg, err := prepareHighLevelSync(ctx, fetcher, opts)
+	if err != nil {
+		return "", err
+	}
 	if cacheDir == "" {
 		return "", fmt.Errorf("litertlm: SyncModelCache: cache directory required")
 	}
 	if modelID == "" {
 		return "", fmt.Errorf("litertlm: SyncModelCache: model ID required")
-	}
-	cfg, err := prepareHighLevelSync(ctx, fetcher, opts)
-	if err != nil {
-		return "", err
 	}
 	var cachedPath string
 	err = withModelSyncOptions(cfg, func(optHandle ModelSyncOptionsHandle) error {
@@ -577,6 +550,15 @@ func registerSyncFetcher(ctx context.Context, fetcher RangeFetcher) (cookie, cbA
 	return cookie, modelSyncTrampAddr, func() { modelSyncRegistry.Unregister(cookie) }
 }
 
+// loadModelSyncRuntime ensures the native library is loaded unless a stubbed API
+// version was injected in unit tests. Replaced in unit tests as needed.
+var loadModelSyncRuntime = func(libPath string) error {
+	if _, _, _, hasVer := rt.apiVersion(); hasVer || rt.isLoaded() {
+		return nil
+	}
+	return Load(libPath, "", "")
+}
+
 func prepareHighLevelSync(ctx context.Context, fetcher RangeFetcher, opts []ModelSyncOption) (modelSyncConfig, error) {
 	var cfg modelSyncConfig
 	for _, opt := range opts {
@@ -590,10 +572,8 @@ func prepareHighLevelSync(ctx context.Context, fetcher RangeFetcher, opts []Mode
 	if err := validateSyncCall(ctx, fetcher); err != nil {
 		return cfg, err
 	}
-	if _, _, _, hasVer := rt.apiVersion(); !hasVer && !rt.isLoaded() {
-		if err := Load(cfg.libPath, "", ""); err != nil {
-			return cfg, fmt.Errorf("litertlm: model sync: %w", err)
-		}
+	if err := loadModelSyncRuntime(cfg.libPath); err != nil {
+		return cfg, fmt.Errorf("litertlm: model sync: %w", err)
 	}
 	if err := requireAPIVersion(1, 1); err != nil {
 		return cfg, err
@@ -609,38 +589,40 @@ func withModelSyncOptions(cfg modelSyncConfig, fn func(ModelSyncOptionsHandle) e
 		return fn(0)
 	}
 	return withTempHandle(
-		func() (ModelSyncOptionsHandle, error) {
-			o, err := NewModelSyncOptions()
+		func() (o ModelSyncOptionsHandle, err error) {
+			o, err = NewModelSyncOptions()
 			if err != nil {
 				return 0, err
 			}
+			defer func() {
+				if err != nil {
+					o.Delete()
+					o = 0
+				}
+			}()
 			if cfg.fullDownloadThreshold != nil {
 				if err = o.SetFullDownloadThreshold(*cfg.fullDownloadThreshold); err != nil {
-					o.Delete()
 					return 0, err
 				}
 			}
 			if cfg.clean != nil {
 				if err = o.SetClean(*cfg.clean); err != nil {
-					o.Delete()
 					return 0, err
 				}
 			}
 			if cfg.checkDiskSpace != nil {
 				if err = o.SetCheckDiskSpace(*cfg.checkDiskSpace); err != nil {
-					o.Delete()
 					return 0, err
 				}
 			}
 			if cfg.allowOfflineFallback != nil {
 				if err = o.SetAllowOfflineFallback(*cfg.allowOfflineFallback); err != nil {
-					o.Delete()
 					return 0, err
 				}
 			}
 			return o, nil
 		},
-		func(o ModelSyncOptionsHandle) { o.Delete() },
+		ModelSyncOptionsHandle.Delete,
 		fn,
 	)
 }

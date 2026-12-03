@@ -6,6 +6,7 @@
 package loader
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -45,9 +46,7 @@ func loadWith(path, lib string, nameFn func(string, string) string) (ffi.Lib, er
 	loaderMu.Lock()
 	defer loaderMu.Unlock()
 
-	if path == "" {
-		path = os.Getenv(EnvVar)
-	}
+	path = cmp.Or(path, os.Getenv(EnvVar))
 	if path == "" {
 		return ffi.Lib{}, fmt.Errorf("library path not specified and %s env variable not set", EnvVar)
 	}
@@ -84,13 +83,17 @@ func AuxLibraryFilename(path, lib string) string {
 }
 
 func libraryFilename(path, lib, winPrefix string) string {
-	switch runtime.GOOS {
-	case "linux", "freebsd":
-		return filepath.Join(path, fmt.Sprintf("lib%s.so", lib))
+	return libraryFilenameForOS(runtime.GOOS, path, lib, winPrefix)
+}
+
+func libraryFilenameForOS(goos, path, lib, winPrefix string) string {
+	switch goos {
+	case "linux", "freebsd", "android":
+		return filepath.Join(path, "lib"+lib+".so")
 	case "windows":
-		return filepath.Join(path, fmt.Sprintf("%s%s.dll", winPrefix, lib))
+		return filepath.Join(path, winPrefix+lib+".dll")
 	case "darwin":
-		return filepath.Join(path, fmt.Sprintf("lib%s.dylib", lib))
+		return filepath.Join(path, "lib"+lib+".dylib")
 	default:
 		return filepath.Join(path, lib)
 	}

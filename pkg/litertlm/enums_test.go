@@ -245,4 +245,39 @@ func TestPhase3aEnumValuesAndStrings(t *testing.T) {
 			t.Errorf("OverflowStrategy(%d) = %q, want %q", tc.got, tc.got.String(), tc.want)
 		}
 	}
+
+	inputCases := []struct {
+		got  InputDataType
+		raw  int32
+		want string
+	}{
+		{InputText, 0, "Text"},
+		{InputImage, 1, "Image"},
+		{InputImageEnd, 2, "ImageEnd"},
+		{InputAudio, 3, "Audio"},
+		{InputAudioEnd, 4, "AudioEnd"},
+		{InputDataType(9), 9, "InputDataType(9)"},
+	}
+	for _, tc := range inputCases {
+		if int32(tc.got) != tc.raw || tc.got.String() != tc.want {
+			t.Errorf("InputDataType(%d) = %q, want %q", tc.got, tc.got.String(), tc.want)
+		}
+	}
+
+	samplerCases := []struct {
+		got  SamplerType
+		raw  int32
+		want string
+	}{
+		{SamplerTypeUnspecified, 0, "Unspecified"},
+		{SamplerTopK, 1, "TopK"},
+		{SamplerTopP, 2, "TopP"},
+		{SamplerGreedy, 3, "Greedy"},
+		{SamplerType(9), 9, "SamplerType(9)"},
+	}
+	for _, tc := range samplerCases {
+		if int32(tc.got) != tc.raw || tc.got.String() != tc.want {
+			t.Errorf("SamplerType(%d) = %q, want %q", tc.got, tc.got.String(), tc.want)
+		}
+	}
 }
