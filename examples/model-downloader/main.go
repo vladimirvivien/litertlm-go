@@ -16,7 +16,7 @@ import (
 func main() {
 	modelID := flag.String("model", "litert-community/gemma3-1b-it-int4", "Hugging Face model ID or direct HTTP(S) URL")
 	getModel := flag.String("get-model", "", "download model from Hugging Face or URL if set (e.g. litert-community/gemma3-1b-it-int4)")
-	getLib := flag.String("get-lib", "", "download LiteRT-LM shared library version if set (e.g. v0.19.1)")
+	getLib := flag.String("get-lib", "", "download LiteRT-LM shared library version if set (e.g. v0.20.1)")
 	destDir := flag.String("dir", "", "local directory to cache downloaded models (optional)")
 	token := flag.String("token", "", "Hugging Face auth token for gated models (optional, falls back to HF_TOKEN env)")
 	backend := flag.String("backend", "cpu", "inference backend (cpu | gpu)")

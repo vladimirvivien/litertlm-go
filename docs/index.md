@@ -49,7 +49,7 @@ Choose the workflow that fits what you are building. Each snippet runs in-proces
     ```go
     ctx := context.Background()
 
-    libDir, err := litertlm.FetchLib(ctx, runtime.GOOS, runtime.GOARCH, "v0.19.1")
+    libDir, err := litertlm.FetchLib(ctx, runtime.GOOS, runtime.GOARCH, "")
     if err != nil { log.Fatal(err) }
 
     modelPath, err := litertlm.FetchModel(ctx, "litert-community/gemma3-1b-it-int4")

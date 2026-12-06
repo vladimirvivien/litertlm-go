@@ -24,7 +24,7 @@ LiteRT-LM models built for vector retrieval report `ModelTypeEmbedding` from `In
 Check any `.litertlm` artifact with `examples/capabilities` before indexing:
 
 ```bash
-go run ./examples/capabilities -get-lib v0.19.1 -get-model litert-community/embeddinggemma-2-text-vision-440m-litert-lm
+go run ./examples/capabilities -get-lib v0.20.1 -get-model litert-community/embeddinggemma-2-text-vision-440m-litert-lm
 ```
 
 ---
@@ -50,7 +50,7 @@ import (
 func main() {
 	ctx := context.Background()
 
-	libDir, err := litertlm.FetchLib(ctx, runtime.GOOS, runtime.GOARCH, "v0.19.1")
+	libDir, err := litertlm.FetchLib(ctx, runtime.GOOS, runtime.GOARCH, "v0.20.1")
 	if err != nil { log.Fatal(err) }
 
 	modelPath, err := litertlm.FetchModel(ctx, "litert-community/embeddinggemma-2-text-vision-440m-litert-lm")
@@ -115,7 +115,7 @@ Run the CLI directly from the repository root against `examples/testdata`:
 
 ```bash
 go run ./examples/semantic-search search \
-  -get-lib v0.19.1 \
+  -get-lib v0.20.1 \
   -get-model litert-community/embeddinggemma-2-text-vision-440m-litert-lm \
   -dir ./examples/testdata \
   -query "overhead aerial photograph of a busy parking lot with rows of cars"
@@ -161,7 +161,7 @@ Run the CLI `classify` subcommand across multiple images and text strings in one
 
 ```bash
 go run ./examples/semantic-search classify \
-  -get-lib v0.19.1 \
+  -get-lib v0.20.1 \
   -get-model litert-community/embeddinggemma-2-text-vision-440m-litert-lm \
   -labels "indoor corner table with lamp and glasses,aerial parking lot with cars,ocean beach sunset" \
   -text "many cars parked in rows seen from above" \

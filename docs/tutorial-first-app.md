@@ -47,7 +47,7 @@ func main() {
 	ctx := context.Background()
 
 	// 1. Download and cache official LiteRT-LM shared libraries for this host.
-	libDir, err := litertlm.FetchLib(ctx, runtime.GOOS, runtime.GOARCH, "v0.19.1")
+	libDir, err := litertlm.FetchLib(ctx, runtime.GOOS, runtime.GOARCH, "v0.20.1")
 	if err != nil {
 		log.Fatalf("FetchLib failed: %v", err)
 	}

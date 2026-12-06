@@ -76,20 +76,24 @@ func TestDefaultDir(t *testing.T) {
 }
 
 func TestDefaultVersionFor(t *testing.T) {
-	tests := []struct {
-		platform string
-		want     string
-	}{
-		{"macos_arm64", LatestVersion},
-		{"macos_x86_64", LatestVersion},
-		{"linux_x86_64", DefaultVersion},
-		{"linux_arm64", DefaultVersion},
-		{"windows_x86_64", DefaultVersion},
-		{"android_arm64", DefaultVersion},
+	if DefaultVersion != "v0.20.1" {
+		t.Errorf("DefaultVersion = %q, want v0.20.1", DefaultVersion)
 	}
-	for _, tc := range tests {
-		if got := DefaultVersionFor(tc.platform); got != tc.want {
-			t.Errorf("DefaultVersionFor(%q) = %q, want %q", tc.platform, got, tc.want)
+	if LatestVersion != "v0.20.1" {
+		t.Errorf("LatestVersion = %q, want v0.20.1", LatestVersion)
+	}
+	platforms := []string{
+		"macos_arm64",
+		"macos_x86_64",
+		"linux_x86_64",
+		"linux_arm64",
+		"windows_x86_64",
+		"android_arm64",
+		"android_x86_64",
+	}
+	for _, platform := range platforms {
+		if got := DefaultVersionFor(platform); got != "v0.20.1" {
+			t.Errorf("DefaultVersionFor(%q) = %q, want v0.20.1", platform, got)
 		}
 	}
 }
@@ -493,6 +497,120 @@ func TestFetchFromGitHubRelease_SkipsIncompleteArchive(t *testing.T) {
 	}
 }
 
+func TestFetchFromGitHubRelease_V0201Layout(t *testing.T) {
+	cAPIZip := makeZipBytes(t, map[string][]byte{
+		"lib/linux_x86_64/liblitert-lm.so":     bytes.Repeat([]byte("L"), 1024),
+		"lib/linux_arm64/liblitert-lm.so":      bytes.Repeat([]byte("A"), 1024),
+		"lib/windows_x86_64/bin/litert-lm.dll": bytes.Repeat([]byte("W"), 1024),
+		"lib/windows_x86_64/lib/litert-lm.lib": bytes.Repeat([]byte("I"), 1024),
+		"lib/macos_arm64/liblitert-lm.dylib":   bytes.Repeat([]byte("M"), 1024),
+		"lib/android_arm64/liblitert-lm.so":    bytes.Repeat([]byte("N"), 1024),
+		"lib/android_x86_64/liblitert-lm.so":   bytes.Repeat([]byte("X"), 1024),
+		"include/engine.h":                     []byte("// h"),
+	})
+	macFrameworkZip := makeZipBytes(t, map[string][]byte{
+		"CLiteRTLM_mac.xcframework/macos-arm64_x86_64/libCLiteRTLM_mac.dylib": bytes.Repeat([]byte("U"), 1024),
+	})
+
+	var hitCAPIOnIntelMac bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v0.20.1/litert_lm_c_api-1.1.0.zip":
+			if r.Header.Get("X-Test-Platform") == "macos_x86_64" {
+				hitCAPIOnIntelMac = true
+			}
+			_, _ = w.Write(cAPIZip)
+		case "/v0.20.1/CLiteRTLM_mac.xcframework.zip":
+			_, _ = w.Write(macFrameworkZip)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	origURL := githubReleaseURL
+	githubReleaseURL = server.URL
+	t.Cleanup(func() { githubReleaseURL = origURL })
+
+	cases := []struct {
+		platform string
+		wantFile string
+		wantByte byte
+	}{
+		{"linux_x86_64", "liblitert-lm.so", 'L'},
+		{"linux_arm64", "liblitert-lm.so", 'A'},
+		{"windows_x86_64", "litert-lm.dll", 'W'},
+		{"macos_arm64", "liblitert-lm.dylib", 'M'},
+		{"android_arm64", "liblitert-lm.so", 'N'},
+		{"android_x86_64", "liblitert-lm.so", 'X'},
+	}
+	for _, tc := range cases {
+		t.Run(tc.platform, func(t *testing.T) {
+			tmpDir := t.TempDir()
+			c := config{
+				version:  "v0.20.1",
+				dir:      tmpDir,
+				platform: tc.platform,
+				backend:  "cpu",
+				logf:     t.Logf,
+			}
+			if err := fetchFromGitHubRelease(context.Background(), &c); err != nil {
+				t.Fatalf("fetchFromGitHubRelease(%s): %v", tc.platform, err)
+			}
+			items, err := os.ReadDir(tmpDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(items) != 1 || items[0].Name() != tc.wantFile {
+				t.Fatalf("extracted = %v, want [%s]", items, tc.wantFile)
+			}
+			got, err := os.ReadFile(filepath.Join(tmpDir, tc.wantFile))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(got, bytes.Repeat([]byte{tc.wantByte}, 1024)) {
+				t.Errorf("%s payload mismatch", tc.wantFile)
+			}
+		})
+	}
+
+	t.Run("macos_x86_64 prefers xcframework", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		rt := &platformHeaderRoundTripper{platform: "macos_x86_64"}
+		c := config{
+			version:    "v0.20.1",
+			dir:        tmpDir,
+			platform:   "macos_x86_64",
+			backend:    "cpu",
+			httpClient: &http.Client{Transport: rt},
+			logf:       t.Logf,
+		}
+		if err := fetchFromGitHubRelease(context.Background(), &c); err != nil {
+			t.Fatalf("fetchFromGitHubRelease(macos_x86_64): %v", err)
+		}
+		if hitCAPIOnIntelMac {
+			t.Error("macos_x86_64 downloaded litert_lm_c_api-1.1.0.zip before CLiteRTLM_mac.xcframework.zip")
+		}
+		got, err := os.ReadFile(filepath.Join(tmpDir, "liblitert-lm.dylib"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got, bytes.Repeat([]byte{'U'}, 1024)) {
+			t.Error("macos_x86_64 dylib payload mismatch")
+		}
+	})
+}
+
+type platformHeaderRoundTripper struct {
+	platform string
+}
+
+func (p *platformHeaderRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	clone := req.Clone(req.Context())
+	clone.Header.Set("X-Test-Platform", p.platform)
+	return http.DefaultTransport.RoundTrip(clone)
+}
+
 func TestFetchAndExtractZip_SkipsSymlinks(t *testing.T) {
 	realBytes := bytes.Repeat([]byte("R"), 1024)
 	var buf bytes.Buffer
@@ -669,5 +787,93 @@ func TestFetch_NilOptionAndNilLogfSafe(t *testing.T) {
 	}
 	if got != dir {
 		t.Errorf("got dir %q, want %q", got, dir)
+	}
+}
+
+func TestFetch_WindowsDXCDefaultVsCPU(t *testing.T) {
+	dllPayload := bytes.Repeat([]byte("M"), 1024)
+	dxcZip := makeZipBytes(t, map[string][]byte{
+		"bin/x64/dxcompiler.dll": bytes.Repeat([]byte("C"), 1024),
+		"bin/x64/dxil.dll":       bytes.Repeat([]byte("I"), 1024),
+	})
+	dxcSum := sha256.Sum256(dxcZip)
+	dxcSumHex := hex.EncodeToString(dxcSum[:])
+
+	var requests int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		w.Header().Set("Content-Type", "application/zip")
+		_, _ = w.Write(dxcZip)
+	}))
+	defer server.Close()
+
+	origURL, origSHA := dxcURL, dxcSHA256
+	dxcURL = server.URL + "/dxc.zip"
+	dxcSHA256 = dxcSumHex
+	t.Cleanup(func() {
+		dxcURL = origURL
+		dxcSHA256 = origSHA
+	})
+
+	// Case 1: explicit cpu backend skips Windows DXC staging offline.
+	cpuDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(cpuDir, "litert-lm.dll"), dllPayload, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Fetch(context.Background(),
+		WithDir(cpuDir),
+		WithPlatform("windows_x86_64"),
+		WithBackend("cpu"),
+	); err != nil {
+		t.Fatalf("Fetch(windows_x86_64, cpu): %v", err)
+	}
+	for _, n := range []string{"dxcompiler.dll", "dxil.dll"} {
+		if _, err := os.Stat(filepath.Join(cpuDir, n)); !os.IsNotExist(err) {
+			t.Errorf("%s should not be staged when WithBackend(\"cpu\") is set", n)
+		}
+	}
+	if requests != 0 {
+		t.Errorf("CPU-only Fetch made %d DXC requests, want 0", requests)
+	}
+
+	// Case 2: omitting WithBackend downloads, verifies SHA-256, and stages DXC.
+	defaultDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(defaultDir, "litert-lm.dll"), dllPayload, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Fetch(context.Background(),
+		WithDir(defaultDir),
+		WithPlatform("windows_x86_64"),
+	); err != nil {
+		t.Fatalf("Fetch(windows_x86_64, default): %v", err)
+	}
+	if requests != 1 {
+		t.Errorf("default Windows Fetch made %d DXC requests, want 1", requests)
+	}
+	for _, tc := range []struct {
+		name string
+		want []byte
+	}{
+		{"dxcompiler.dll", bytes.Repeat([]byte("C"), 1024)},
+		{"dxil.dll", bytes.Repeat([]byte("I"), 1024)},
+	} {
+		got, err := os.ReadFile(filepath.Join(defaultDir, tc.name))
+		if err != nil {
+			t.Fatalf("ReadFile(%s): %v", tc.name, err)
+		}
+		if !bytes.Equal(got, tc.want) {
+			t.Errorf("%s bytes mismatch", tc.name)
+		}
+	}
+
+	// Case 3: repeated Fetch reuses cached DXC with zero extra HTTP requests.
+	if _, err := Fetch(context.Background(),
+		WithDir(defaultDir),
+		WithPlatform("windows_x86_64"),
+	); err != nil {
+		t.Fatalf("Fetch(windows_x86_64, cached): %v", err)
+	}
+	if requests != 1 {
+		t.Errorf("cached Windows Fetch made total %d DXC requests, want 1", requests)
 	}
 }

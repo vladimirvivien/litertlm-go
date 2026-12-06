@@ -19,14 +19,14 @@ speculation when draft verification does not outpace plain decoding.
 
 ## Prerequisites
 
-1. LiteRT-LM shared library staged in `LITERTLM_LIB` (or pass `-get-lib v0.19.1`).
+1. LiteRT-LM shared library staged in `LITERTLM_LIB` (or pass `-get-lib v0.20.1`).
 2. A `.litertlm` model with a speculative decoding drafter (such as Gemma 4 E4B).
 
 ## Run
 
 ```bash
 go run ./examples/speculative \
-    -get-lib v0.19.1 \
+    -get-lib v0.20.1 \
     -model /abs/path/to/gemma-4-E4B-it.litertlm \
     -lenience 0.0
 ```
@@ -35,7 +35,7 @@ go run ./examples/speculative \
 |---|---|---|
 | `-model` | (required) | Path to a `.litertlm` model file (falls back to `LITERTLM_MODEL`) |
 | `-get-model` | unset | Optional Hugging Face repo or URL |
-| `-get-lib` | unset | Optional library version to stage (e.g. `v0.19.1`) |
+| `-get-lib` | unset | Optional library version to stage (e.g. `v0.20.1`) |
 | `-lib` | `$LITERTLM_LIB` | Directory holding `liblitert-lm` |
 | `-backend` | `"cpu"` | Inference backend (`cpu` \| `gpu`) |
 | `-lenience` | `0` | Acceptance lenience in `[0, 1]` (`0` = lossless) |

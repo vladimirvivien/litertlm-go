@@ -99,6 +99,21 @@ func TestResolveModelIdentifier(t *testing.T) {
 			wantFilename: "gemma-4-31B-it.litertlm",
 		},
 		{
+			in:           "litert-community/medgemma-2-e4b-it-litert-lm",
+			wantURL:      "https://huggingface.co/litert-community/medgemma-2-e4b-it-litert-lm/resolve/main/medgemma-2-e4b-it.litertlm",
+			wantFilename: "medgemma-2-e4b-it.litertlm",
+		},
+		{
+			in:           "litert-community/medgemma-2-e4b-it",
+			wantURL:      "https://huggingface.co/litert-community/medgemma-2-e4b-it-litert-lm/resolve/main/medgemma-2-e4b-it.litertlm",
+			wantFilename: "medgemma-2-e4b-it.litertlm",
+		},
+		{
+			in:           "medgemma-2-e4b-it",
+			wantURL:      "https://huggingface.co/litert-community/medgemma-2-e4b-it-litert-lm/resolve/main/medgemma-2-e4b-it.litertlm",
+			wantFilename: "medgemma-2-e4b-it.litertlm",
+		},
+		{
 			in:      "",
 			wantErr: true,
 		},

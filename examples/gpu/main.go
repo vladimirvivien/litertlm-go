@@ -1,9 +1,8 @@
-// gpu demonstrates GPU-accelerated local inference: load the
-// GPU-capable LiteRT-LM build, configure an engine for the GPU
-// backend, and stream tokens from a single prompt.
+// gpu demonstrates GPU-accelerated local inference: configure a
+// Client for the GPU backend, open a Chat (applying the model's chat
+// template), and stream tokens from a single prompt.
 //
-// See README.md in this directory for the GPU-specific build and the
-// extra runtime libraries that must be staged in LITERTLM_LIB.
+// See README.md in this directory for prerequisites and usage.
 package main
 
 import (
@@ -20,7 +19,7 @@ func main() {
 	getModel := flag.String("get-model", "", "download model from Hugging Face or URL if set (e.g. litert-community/gemma3-1b-it-int4)")
 	prompt := flag.String("prompt", "Summarise Go's approach to concurrency in one paragraph.", "prompt text")
 	libPath := flag.String("lib", os.Getenv("LITERTLM_LIB"), "directory holding the GPU-capable LiteRT-LM shared library + GPU plugin .so/.dylib/.dll files (falls back to LITERTLM_LIB env)")
-	getLib := flag.String("get-lib", "", "download LiteRT-LM shared library version if set (e.g. v0.19.1)")
+	getLib := flag.String("get-lib", "", "download LiteRT-LM shared library version if set (e.g. v0.20.1)")
 	maxTokens := flag.Int("max", 1024, "max total tokens (prompt + output); must be >= the model's smallest prefill signature, typically 128")
 	flag.Parse()
 
@@ -54,50 +53,29 @@ func main() {
 		os.Exit(2)
 	}
 
-	if err := litertlm.Load(resolvedLib, "gpu", ""); err != nil {
-		fmt.Fprintf(os.Stderr, "load: %v\n", err)
-		os.Exit(1)
-	}
-	defer litertlm.Close()
-
 	litertlm.SetMinLogLevel(litertlm.LogQuiet)
-
-	settings, err := litertlm.NewEngineSettings(resolvedModel, "gpu", nil, nil)
+	client, err := litertlm.New(ctx,
+		litertlm.WithLib(resolvedLib),
+		litertlm.WithModel(resolvedModel),
+		litertlm.WithBackend("gpu"),
+		litertlm.WithMaxTokens(*maxTokens),
+	)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "settings: %v\n", err)
+		fmt.Fprintf(os.Stderr, "new client: %v\n", err)
 		os.Exit(1)
 	}
-	defer settings.Delete()
-	if err = settings.SetMaxNumTokens(*maxTokens); err != nil {
-		fmt.Fprintf(os.Stderr, "set max tokens: %v\n", err)
-		os.Exit(1)
-	}
+	defer func() { _ = client.Close() }()
 
-	engine, err := litertlm.NewEngine(settings)
+	chat, err := client.NewChat(ctx)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "engine: %v\n", err)
+		fmt.Fprintf(os.Stderr, "new chat: %v\n", err)
 		os.Exit(1)
 	}
-	defer engine.Delete()
+	defer func() { _ = chat.Close() }()
 
-	session, err := engine.NewSession(0)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "session: %v\n", err)
-		os.Exit(1)
-	}
-	defer session.Delete()
-
-	in, err := litertlm.NewTextInputString(*prompt)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "input: %v\n", err)
-		os.Exit(1)
-	}
-	defer in.Delete()
-
-	inputs := []litertlm.InputData{in}
-	for chunk := range session.GenerateContentStreamCh(inputs) {
-		if chunk.Err != nil {
-			fmt.Fprintf(os.Stderr, "\nstream error: %v\n", chunk.Err)
+	for chunk, err := range chat.SendStream(ctx, *prompt) {
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "\nstream error: %v\n", err)
 			os.Exit(1)
 		}
 		fmt.Print(chunk.Text)

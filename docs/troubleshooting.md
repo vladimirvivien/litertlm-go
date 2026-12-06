@@ -185,11 +185,11 @@ litertlm: NewChat: litertlm: conversation_create: INTERNAL: Failed to create Gem
 
 ---
 
-## GPU run falls back to CPU
+## GPU run falls back to CPU or fails on Windows DXC load
 
 **Symptom.** Running with `WithBackend("gpu")` logs
 `WARNING: GPU accelerator could not be loaded and registered` and
-inference continues on CPU.
+inference continues on CPU, or on Windows fails with `DynamicLib.Open: dxcompiler.dll Windows Error: 87 at EnsureDXCLibraries`.
 
 **Cause.** On Windows, DirectX Shader Compiler binaries
 (`dxcompiler.dll`, `dxil.dll`) are missing from `$LITERTLM_LIB`, or an
@@ -197,8 +197,9 @@ older split build is missing GPU accelerator plugins
 (`libLiteRtWebGpuAccelerator.*`, `libLiteRtTopKWebGpuSampler.*`). Unified
 `liblitert-lm` builds bundle the LiteRT GPU accelerator internally.
 
-**Fix.** Stage `dxcompiler.dll` and `dxil.dll` on Windows (automatic
-with `libfetch.Fetch(..., libfetch.WithBackend("gpu"))`), or re-stage the
+**Fix.** Stage `dxcompiler.dll` and `dxil.dll` on Windows (staged
+automatically by `litertlm.FetchLib` and `libfetch.Fetch` unless
+`libfetch.WithBackend("cpu")` was specified), or re-stage the
 shared library files per
 [`LITERTLM-BUILD-WINDOWS.md`](https://github.com/vladimirvivien/litertlm-go/blob/main/LITERTLM-BUILD-WINDOWS.md)
 and [`LITERTLM-BUILD.md`](https://github.com/vladimirvivien/litertlm-go/blob/main/LITERTLM-BUILD.md).
@@ -301,11 +302,25 @@ strings.ReplaceAll(arg, `<|"|>`, "")
 
 ---
 
-## macOS `v0.20.0`: `litert_lm_macos_arm64.tar.gz` lacks the C-API shared library
+## macOS `v0.20.x`: `litert_lm_macos_arm64.tar.gz` lacks the C-API shared library
 
-**Symptom.** Extracting `litert_lm_macos_arm64.tar.gz` from LiteRT-LM `v0.20.0` yields only `litert_lm_main`, `libwebgpu_dawn.dylib`, and `libGemmaModelConstraintProvider.dylib`, and `litertlm.Load` fails with `"litert-lm" not found`.
+**Symptom.** Extracting `litert_lm_macos_arm64.tar.gz` from LiteRT-LM `v0.20.x` yields only `litert_lm_main`, `libwebgpu_dawn.dylib`, and `libGemmaModelConstraintProvider.dylib`, and `litertlm.Load` fails with `"litert-lm" not found`.
 
 **Cause.** Upstream's `litert_lm_macos_arm64.tar.gz` bundles the CLI binary and auxiliary plugins rather than the C-API library.
 
 **Fix.** Use `litertlm.FetchLib(ctx, "darwin", runtime.GOARCH, "")` (which extracts `CLiteRTLM_mac.xcframework.zip` and stages `liblitert-lm.dylib` automatically), or stage `libCLiteRTLM_mac.dylib` manually per [`LITERTLM-BUILD.md`](https://github.com/vladimirvivien/litertlm-go/blob/main/LITERTLM-BUILD.md).
+
+---
+
+## `ToolChoiceNone` / `ToolChoiceRequired` / `ToolChoiceFunction` fails with `ErrFailedPrecondition`
+
+**Symptom.** Calling `Chat.Send` with `ToolChoiceNone()`, `ToolChoiceRequired()`, `ToolChoiceFunction(...)`, or `ToolChoiceAllowedTools(...)` returns `ErrFailedPrecondition`:
+
+```text
+FAILED_PRECONDITION: tool_choice other than "auto" requires LLGuidance tool call constraints. Build with --define=LITERT_LM_FST_CONSTRAINTS_DISABLED=1 to enable them.
+```
+
+**Cause.** Official upstream `v0.20.x` prebuilt `litert_lm_c_api-1.1.0.zip` binaries are compiled without `--define=LITERT_LM_FST_CONSTRAINTS_DISABLED=1`, so only `ToolChoiceAuto()` is enabled in the prebuilt runtime.
+
+**Fix.** Use `ToolChoiceAuto()` with official prebuilt binaries, or compile LiteRT-LM from source per [`LITERTLM-BUILD.md`](https://github.com/vladimirvivien/litertlm-go/blob/main/LITERTLM-BUILD.md) with `--define=LITERT_LM_FST_CONSTRAINTS_DISABLED=1`.
 

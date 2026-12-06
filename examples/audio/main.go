@@ -22,7 +22,7 @@ func main() {
 	model := flag.String("model", "", "path to a multimodal .litertlm model file (falls back to LITERTLM_MODEL env)")
 	getModel := flag.String("get-model", "", "download model from Hugging Face or URL if set (e.g. litert-community/gemma-4-E2B-it)")
 	libPath := flag.String("lib", os.Getenv("LITERTLM_LIB"), "directory holding LiteRT-LM shared libs (falls back to LITERTLM_LIB env)")
-	getLib := flag.String("get-lib", "", "download LiteRT-LM shared library version if set (e.g. v0.19.1)")
+	getLib := flag.String("get-lib", "", "download LiteRT-LM shared library version if set (e.g. v0.20.1)")
 	backend := flag.String("backend", "cpu", "inference backend (cpu | gpu)")
 	audioBackend := flag.String("audio-backend", "cpu", "audio backend (cpu | gpu)")
 	audioPath := flag.String("audio", "", "path to the audio file: .wav / .mp3 / .ogg / .flac / .m4a / .aac (required)")

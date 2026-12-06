@@ -15,7 +15,7 @@ Model inspection reads only FlatBuffer metadata headers. It does not allocate KV
 
 ```bash
 go run ./examples/capabilities \
-  -get-lib v0.19.1 \
+  -get-lib v0.20.1 \
   -get-model litert-community/gemma3-1b-it-int4
 ```
 

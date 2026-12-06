@@ -26,7 +26,7 @@ func main() {
 	checkDiskSpace := flag.Bool("check-disk-space", true, "verify free disk space before staging downloads")
 	clean := flag.Bool("clean", false, "delete existing local model before downloading if disk space is limited")
 	applySync := flag.Bool("apply", false, "execute SyncModelCache after planning")
-	getLib := flag.String("get-lib", "", "download LiteRT-LM shared library version if set (e.g. v0.20.0 or v0.19.1)")
+	getLib := flag.String("get-lib", "", "download LiteRT-LM shared library version if set (e.g. v0.20.1)")
 	libPath := flag.String("lib", os.Getenv("LITERTLM_LIB"), "directory holding LiteRT-LM shared libs (falls back to LITERTLM_LIB env)")
 	flag.Parse()
 

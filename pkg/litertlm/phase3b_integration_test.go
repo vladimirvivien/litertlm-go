@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/vladimirvivien/litertlm-go/pkg/litertlm"
@@ -147,8 +148,16 @@ func TestLive_Phase3b_ExperimentalAndVersionGates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PlanModelSync: %v", err)
 	}
-	if !plan.UpToDate || plan.BytesToDownload != 0 || plan.TotalRemoteSize == 0 {
-		t.Errorf("PlanModelSync = %+v, want UpToDate=true, BytesToDownload=0, TotalRemoteSize>0", plan)
+	if plan.TotalRemoteSize == 0 || strings.TrimSpace(plan.Summary) == "" {
+		t.Fatalf("PlanModelSync = %+v, want TotalRemoteSize>0 and non-empty Summary", plan)
+	}
+	if strings.Contains(plan.Summary, "Local: (none)") {
+		t.Logf("model %s has unhashed container sections; skipping UpToDate=true assertion", filepath.Base(modelPath))
+		if plan.BytesToDownload != plan.TotalRemoteSize {
+			t.Errorf("PlanModelSync unhashed BytesToDownload = %d, want %d", plan.BytesToDownload, plan.TotalRemoteSize)
+		}
+	} else if !plan.UpToDate || plan.BytesToDownload != 0 {
+		t.Errorf("PlanModelSync = %+v, want UpToDate=true, BytesToDownload=0", plan)
 	}
 
 	syncCache := t.TempDir()

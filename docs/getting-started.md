@@ -42,7 +42,7 @@ func main() {
 	ctx := context.Background()
 
 	// 1. Automatically fetch and cache native LiteRT-LM shared libraries
-	// ("" selects v0.20.0 on macOS and v0.19.1 on Linux/Windows)
+	// ("" selects v0.20.1 for the host platform)
 	libDir, err := litertlm.FetchLib(ctx, runtime.GOOS, runtime.GOARCH, "")
 	if err != nil {
 		log.Fatalf("FetchLib failed: %v", err)
@@ -91,14 +91,14 @@ Download a `.litertlm` model from Hugging Face's [LiteRT Community](https://hugg
 
 ### Step 2: Obtain the Shared Libraries
 
-Download the C-API release archive (`litert_lm_c_api-1.0.0.zip` for Linux/Windows `v0.19.1`, or `CLiteRTLM_mac.xcframework.zip` for macOS `v0.20.0`):
+Download the C-API release archive from [LiteRT-LM v0.20.1](https://github.com/google-ai-edge/LiteRT-LM/releases/tag/v0.20.1) (`litert_lm_c_api-1.1.0.zip` for Linux, Apple Silicon macOS, and Windows; or `CLiteRTLM_mac.xcframework.zip` for Intel/universal macOS):
 
 === "Linux (x86_64)"
 
     ```bash
     mkdir -p ~/include/litertlm/lib
-    curl -LO https://github.com/google-ai-edge/LiteRT-LM/releases/download/v0.19.1/litert_lm_c_api-1.0.0.zip
-    unzip litert_lm_c_api-1.0.0.zip -d /tmp/litert_lm_c_api
+    curl -LO https://github.com/google-ai-edge/LiteRT-LM/releases/download/v0.20.1/litert_lm_c_api-1.1.0.zip
+    unzip litert_lm_c_api-1.1.0.zip -d /tmp/litert_lm_c_api
     cp /tmp/litert_lm_c_api/lib/linux_x86_64/liblitert-lm.so ~/include/litertlm/lib/
     ```
 
@@ -106,7 +106,7 @@ Download the C-API release archive (`litert_lm_c_api-1.0.0.zip` for Linux/Window
 
     ```bash
     mkdir -p ~/include/litertlm/lib
-    curl -LO https://github.com/google-ai-edge/LiteRT-LM/releases/download/v0.20.0/CLiteRTLM_mac.xcframework.zip
+    curl -LO https://github.com/google-ai-edge/LiteRT-LM/releases/download/v0.20.1/CLiteRTLM_mac.xcframework.zip
     unzip CLiteRTLM_mac.xcframework.zip -d /tmp/CLiteRTLM_mac
     cp /tmp/CLiteRTLM_mac/CLiteRTLM_mac.xcframework/macos-arm64_x86_64/libCLiteRTLM_mac.dylib ~/include/litertlm/lib/liblitert-lm.dylib
     ```
@@ -116,9 +116,9 @@ Download the C-API release archive (`litert_lm_c_api-1.0.0.zip` for Linux/Window
     ```powershell
     $Env:LITERTLM_LIB = "$Env:USERPROFILE\include\litertlm\lib"
     New-Item -ItemType Directory -Path $Env:LITERTLM_LIB -Force | Out-Null
-    Invoke-WebRequest -Uri https://github.com/google-ai-edge/LiteRT-LM/releases/download/v0.19.1/litert_lm_c_api-1.0.0.zip -OutFile litert_lm_c_api.zip
+    Invoke-WebRequest -Uri https://github.com/google-ai-edge/LiteRT-LM/releases/download/v0.20.1/litert_lm_c_api-1.1.0.zip -OutFile litert_lm_c_api.zip
     Expand-Archive -Path litert_lm_c_api.zip -DestinationPath .\litert_lm_c_api -Force
-    Copy-Item .\litert_lm_c_api\lib\windows_x86_64\litert-lm.dll $Env:LITERTLM_LIB\
+    Copy-Item .\litert_lm_c_api\lib\windows_x86_64\bin\litert-lm.dll $Env:LITERTLM_LIB\
     ```
 
 ### Step 3: Go Program (`main.go`)

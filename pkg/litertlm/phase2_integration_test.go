@@ -201,10 +201,6 @@ func TestLive_Phase2_SessionCheckpointsCloneAsync(t *testing.T) {
 		t.Fatal("branch2 RunDecode returned empty text")
 	}
 
-	if rwsErr := sess.RewindToStep(0); rwsErr != nil {
-		t.Fatalf("RewindToStep(0): %v", rwsErr)
-	}
-
 	cloneIn, err := litertlm.NewTextInputString("Italy is")
 	if err != nil {
 		t.Fatalf("NewTextInputString clone: %v", err)
@@ -224,6 +220,12 @@ func TestLive_Phase2_SessionCheckpointsCloneAsync(t *testing.T) {
 	}
 	if outClone.String() == "" {
 		t.Fatal("cloned RunDecodeAsync produced empty text")
+	}
+
+	// RewindToStep(0) truncates shared token history in v0.20.1, so execute
+	// the cloned session before rewinding the primary session to step 0.
+	if rwsErr := sess.RewindToStep(0); rwsErr != nil {
+		t.Fatalf("RewindToStep(0): %v", rwsErr)
 	}
 }
 
@@ -369,17 +371,6 @@ func TestLive_Phase2_PenaltiesPromptWaitAndToolChoice(t *testing.T) {
 		}
 		defer func() { _ = tcChat.Close() }()
 
-		noneReply, noneErr := tcChat.Send(ctx, "Say hello.",
-			litertlm.WithMaxOutputTokens(12),
-			litertlm.WithToolChoice(litertlm.ToolChoiceNone()),
-		)
-		if noneErr != nil {
-			t.Fatalf("ToolChoiceNone Send: %v", noneErr)
-		}
-		if strings.TrimSpace(noneReply.Text()) == "" {
-			t.Error("ToolChoiceNone returned empty reply")
-		}
-
 		autoReply, autoErr := tcChat.Send(ctx, "Say goodbye.",
 			litertlm.WithMaxOutputTokens(12),
 			litertlm.WithToolChoice(litertlm.ToolChoiceAuto()),
@@ -389,6 +380,20 @@ func TestLive_Phase2_PenaltiesPromptWaitAndToolChoice(t *testing.T) {
 		}
 		if strings.TrimSpace(autoReply.Text()) == "" {
 			t.Error("ToolChoiceAuto returned empty reply")
+		}
+
+		noneReply, noneErr := tcChat.Send(ctx, "Say hello.",
+			litertlm.WithMaxOutputTokens(12),
+			litertlm.WithToolChoice(litertlm.ToolChoiceNone()),
+		)
+		if noneErr != nil {
+			if errors.Is(noneErr, litertlm.ErrFailedPrecondition) && strings.Contains(noneErr.Error(), "LITERT_LM_FST_CONSTRAINTS_DISABLED") {
+				t.Logf("ToolChoiceNone skipped on official prebuilt runtime (not built with --define=LITERT_LM_FST_CONSTRAINTS_DISABLED=1): %v", noneErr)
+			} else {
+				t.Fatalf("ToolChoiceNone Send: %v", noneErr)
+			}
+		} else if strings.TrimSpace(noneReply.Text()) == "" {
+			t.Error("ToolChoiceNone returned empty reply")
 		}
 	})
 }

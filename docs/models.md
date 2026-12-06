@@ -4,7 +4,7 @@
 
 ---
 
-## 1. Verified Model Architectures (LiteRT-LM v0.19.1 / v0.20.0)
+## 1. Verified Model Architectures (LiteRT-LM v0.20.1 / v0.19.1+)
 
 The test battery ([`pkg/litertlm/model_matrix_test.go`](https://github.com/vladimirvivien/litertlm-go/blob/main/pkg/litertlm/model_matrix_test.go)) validates chat generation, tokenization round-trips, and streaming coherence across both CPU and GPU backends.
 
@@ -12,6 +12,7 @@ The test battery ([`pkg/litertlm/model_matrix_test.go`](https://github.com/vladi
 |---|---|:---:|:---:|:---:|
 | **Gemma 3** | `gemma3` | 1B, 4B, 12B, 27B | ✅ | ✅ |
 | **Gemma 4** | `gemma4` | E2B, E4B, 12B | ✅ | ✅ |
+| **MedGemma 2** | `gemma4` | E4B (`medgemma-2-e4b-it`, gated HF repo) | ✅ (text, medical images, audio) | — |
 | **Gemma 2** | `gemma2` | 2B, 9B, 27B | ✅ | ✅ |
 | **Qwen 2.5 / Qwen 3** | `qwen3`, `generic` | 0.5B, 1.5B, 3B, 7B, 14B, 32B | ✅ | ✅ (Single-turn) |
 | **Llama 3 / 3.1 / 3.2** | `generic` | 1B, 3B, 8B | ✅ | ✅ |
@@ -120,7 +121,7 @@ On supported CPU targets, enable YNNPACK delegation with `WithYNNPACK(true)` (or
 Query model support flags (`SupportsSpeculativeDecoding`, `SupportsThinking`, `SupportsFunctionCalling`, supported modalities, and default sampler fields) directly from `.litertlm` metadata with `litertlm.InspectModel(path)` before initializing an engine. On `v0.20.0+`, `MaxContextTokens` reflects the LLM metadata default (or `4096`, capped by static graphs) and `IsDynamicContext` is derived directly from the model graph. See [`examples/capabilities/`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/capabilities).
 
 ### NPU Executor Metadata (`v0.20.0+`)
-Starting with LiteRT-LM `v0.20.0`, unset NPU execution flags resolve from `.litertlm` `LlmNpuExecutorMetadata`, and handwritten NPU components default to disabled unless enabled in bundle metadata or runtime flags.
+Starting with LiteRT-LM `v0.20.0`, unset NPU execution flags resolve from `.litertlm` `LlmNpuExecutorMetadata`, and handwritten NPU components default to disabled unless enabled in bundle metadata or runtime flags (except KV-cache updates on ring-buffer models). In `v0.20.1`, `LlmNpuExecutorMetadata` adds opt-in `enable_npu_non_greedy_sampling` and `Conversation` defaults to `SaveContext`/`RestoreContext` ring-buffer rollback on NPU so `WithFilterChannelContentFromKVCache` remains usable on NPU backends.
 
 ### GPU Buffer Sizing & Allocations
 On GPU backends using WebGPU / Direct3D 12, individual buffer allocations are subject to driver and API limits (typically ~2 GB per single buffer allocation). 
@@ -161,7 +162,7 @@ func main() {
 ```
 
 Supported identifier formats:
-* **Hugging Face Shorthand:** `litert-community/gemma3-1b-it-int4` or `gemma3-1b-it-int4`
+* **Hugging Face Shorthand:** `litert-community/gemma3-1b-it-int4`, `gemma3-1b-it-int4`, or `medgemma-2-e4b-it` (set `HF_TOKEN` for gated repositories such as MedGemma 2)
 * **Full Repo + File:** `hf:google/gemma-3-1b-it:model.litertlm`
 * **Direct HTTPS URL:** `https://huggingface.co/litert-community/gemma3-1b-it-int4/resolve/main/gemma3-1b-it-int4.litertlm`
 

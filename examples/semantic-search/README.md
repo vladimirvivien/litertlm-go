@@ -18,7 +18,7 @@ Both workflows share a single embedding vector space provided by multimodal `.li
 Inspect model capabilities automatically enabled by this tool (`SupportsVision`, `SupportsAudio`, `EmbeddingDimension`):
 
 ```bash
-go run ./examples/capabilities -get-lib v0.19.1 -get-model litert-community/embeddinggemma-2-text-vision-440m-litert-lm
+go run ./examples/capabilities -get-lib v0.20.1 -get-model litert-community/embeddinggemma-2-text-vision-440m-litert-lm
 ```
 
 ## Semantic Search (`search` subcommand)
@@ -27,7 +27,7 @@ Index a directory of text descriptions and images, then run a text query:
 
 ```bash
 go run ./examples/semantic-search search \
-  -get-lib v0.19.1 \
+  -get-lib v0.20.1 \
   -get-model litert-community/embeddinggemma-2-text-vision-440m-litert-lm \
   -dir ./examples/testdata \
   -query "overhead aerial photograph of a busy parking lot with rows of cars"
@@ -37,7 +37,7 @@ Run a cross-modal image-to-text/image query against the same directory:
 
 ```bash
 go run ./examples/semantic-search search \
-  -get-lib v0.19.1 \
+  -get-lib v0.20.1 \
   -get-model litert-community/embeddinggemma-2-text-vision-440m-litert-lm \
   -dir ./examples/testdata \
   -query-image ./examples/testdata/img1.png
@@ -47,13 +47,13 @@ Save an index once and reload it in an interactive query REPL (`<text>`, `:image
 
 ```bash
 go run ./examples/semantic-search search \
-  -get-lib v0.19.1 \
+  -get-lib v0.20.1 \
   -get-model litert-community/embeddinggemma-2-text-vision-440m-litert-lm \
   -dir ./examples/testdata \
   -index /tmp/testdata-index.json
 
 go run ./examples/semantic-search search \
-  -get-lib v0.19.1 \
+  -get-lib v0.20.1 \
   -get-model litert-community/embeddinggemma-2-text-vision-440m-litert-lm \
   -index /tmp/testdata-index.json
 ```
@@ -66,7 +66,7 @@ Classify images and text inputs against natural-language candidate labels:
 
 ```bash
 go run ./examples/semantic-search classify \
-  -get-lib v0.19.1 \
+  -get-lib v0.20.1 \
   -get-model litert-community/embeddinggemma-2-text-vision-440m-litert-lm \
   -labels "indoor corner table with lamp and glasses,aerial parking lot with cars,ocean beach sunset" \
   -text "many cars parked in rows seen from above" \

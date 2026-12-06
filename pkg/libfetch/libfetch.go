@@ -28,27 +28,20 @@ import (
 	"github.com/vladimirvivien/litertlm-go/pkg/loader"
 )
 
-// DefaultVersion is the default upstream LiteRT-LM prebuilt release version
-// for platforms shipping cross-platform C API archives (Linux, Windows, Android).
-const DefaultVersion = "v0.19.1"
+// DefaultVersion is the default upstream LiteRT-LM prebuilt release version.
+const DefaultVersion = "v0.20.1"
 
 // LatestVersion is the latest upstream LiteRT-LM release targeted by this package.
-const LatestVersion = "v0.20.0"
+const LatestVersion = "v0.20.1"
 
 // DefaultVersionFor returns the default upstream LiteRT-LM prebuilt release
 // version for the normalized platform identifier (e.g. "macos_arm64",
 // "linux_x86_64", "windows_x86_64").
 //
-// macOS targets default to v0.20.0 (C API 1.1.0 via CLiteRTLM_mac.xcframework.zip);
-// platforms without an official v0.20.0 C API prebuilt archive default to v0.19.1
-// (C API 1.0.0 via litert_lm_c_api-1.0.0.zip).
-func DefaultVersionFor(platform string) string {
-	switch platform {
-	case "macos_arm64", "macos_x86_64":
-		return LatestVersion
-	default:
-		return DefaultVersion
-	}
+// Upstream v0.20.1+ distributes unified C API 1.1.0 prebuilt libraries across
+// Linux, Windows, macOS, and Android.
+func DefaultVersionFor(string) string {
+	return DefaultVersion
 }
 
 var (
@@ -56,7 +49,7 @@ var (
 	rawPrebuiltURL   = "https://raw.githubusercontent.com/google-ai-edge/LiteRT-LM"
 )
 
-const (
+var (
 	dxcURL    = "https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.9.2602.24/dxc_2026_05_27.zip"
 	dxcSHA256 = "cf658aacf070d3045e31b8f1f8a696c2945f37c1095019481ef7c513368db3b4"
 )
@@ -75,7 +68,7 @@ type config struct {
 // Option configures Fetch.
 type Option func(*config)
 
-// WithVersion sets the target LiteRT-LM release version (e.g. "v0.19.1").
+// WithVersion sets the target LiteRT-LM release version (e.g. "v0.20.1", "v0.19.1").
 func WithVersion(v string) Option { return func(c *config) { c.version = v } }
 
 // WithDir sets the target download destination directory.
@@ -85,6 +78,9 @@ func WithDir(dir string) Option { return func(c *config) { c.dir = dir } }
 func WithPlatform(p string) Option { return func(c *config) { c.platform = p } }
 
 // WithBackend specifies the backend requirements ("cpu", "gpu", "apple", "metal").
+// Omitting WithBackend stages dependencies for both CPU and GPU backends
+// (including DirectX Shader Compiler on Windows); passing WithBackend("cpu")
+// skips Windows DXC staging.
 func WithBackend(b string) Option { return func(c *config) { c.backend = b } }
 
 // WithLogf configures logging callback for download progress.
@@ -153,7 +149,6 @@ func defaultDirFor(version, platform string) (string, error) {
 // Fetch verifies and downloads the required shared libraries into the destination directory.
 func Fetch(ctx context.Context, opts ...Option) (string, error) {
 	c := config{
-		backend:    "cpu",
 		httpClient: http.DefaultClient,
 		logf:       func(string, ...any) {},
 	}
@@ -197,12 +192,12 @@ func Fetch(ctx context.Context, opts ...Option) (string, error) {
 		if err := fetchFromGitHubRelease(ctx, &c); err != nil {
 			c.logf("github release fetch error (%v), attempting raw prebuilt assets", err)
 			if errRaw := fetchRawPrebuiltAssets(ctx, &c); errRaw != nil {
-				return "", fmt.Errorf("libfetch: download prebuilts for %s (%s): %w (fallback: %w); if this release has not published cross-platform C API archives yet, use %s or build //c:litert-lm from source", c.version, c.platform, err, errRaw, DefaultVersion)
+				return "", fmt.Errorf("libfetch: download prebuilts for %s (%s): %w (fallback: %w); if this release has not published cross-platform C API archives yet, use v0.19.1 or build //c:litert-lm from source", c.version, c.platform, err, errRaw)
 			}
 		}
 	}
 
-	// Fetch Windows DirectX Shader Compiler only when targeting Windows GPU.
+	// Fetch Windows DirectX Shader Compiler unless explicitly targeting CPU-only.
 	if c.platform == "windows_x86_64" && (c.backend == "gpu" || c.backend == "") {
 		if err := fetchDXC(ctx, &c); err != nil {
 			return "", fmt.Errorf("libfetch: fetch DXC: %w", err)
@@ -355,14 +350,23 @@ func populateFromLocalStaging(c *config) {
 
 func fetchFromGitHubRelease(ctx context.Context, c *config) error {
 	trimmedVer := strings.TrimPrefix(c.version, "v")
-	candidateURLs := []string{
+	var candidateURLs []string
+	if c.platform == "macos_x86_64" {
+		// Intel macOS slices live only in the universal XCFramework zip, so try
+		// it first instead of downloading the large multi-platform C API archive.
+		candidateURLs = append(candidateURLs,
+			fmt.Sprintf("%s/%s/CLiteRTLM_mac.xcframework.zip", githubReleaseURL, c.version),
+			fmt.Sprintf("%s/%s/CLiteRTLM.xcframework.zip", githubReleaseURL, c.version),
+		)
+	}
+	candidateURLs = append(candidateURLs,
 		fmt.Sprintf("%s/%s/litert_lm_c_api-1.1.0.zip", githubReleaseURL, c.version),
 		fmt.Sprintf("%s/%s/litert_lm_c_api-1.0.0.zip", githubReleaseURL, c.version),
 		fmt.Sprintf("%s/%s/litert_lm_c_api-%s.zip", githubReleaseURL, c.version, trimmedVer),
-	}
+	)
 
 	switch c.platform {
-	case "macos_arm64", "macos_x86_64":
+	case "macos_arm64":
 		candidateURLs = append(candidateURLs,
 			fmt.Sprintf("%s/%s/CLiteRTLM_mac.xcframework.zip", githubReleaseURL, c.version),
 			fmt.Sprintf("%s/%s/CLiteRTLM.xcframework.zip", githubReleaseURL, c.version),

@@ -1,9 +1,9 @@
 # Staging & Building LiteRT-LM C Shared Libraries on Windows
 
-`litertlm-go` loads the unified `litert-lm.dll` shared library targeting LiteRT-LM **v0.19.1** (C API `1.0.0`) as the default prebuilt baseline, with support for **v0.20.0** (C API `1.1.0`). Official prebuilt Windows binaries are distributed by the LiteRT-LM `v0.19.1` release.
+`litertlm-go` loads the unified `litert-lm.dll` shared library targeting LiteRT-LM **v0.20.1** (C API `1.1.0`) with **v0.19.1** (C API `1.0.0`) as the minimum supported baseline. Official prebuilt Windows binaries are distributed by the LiteRT-LM `v0.20.1` release (`litert_lm_c_api-1.1.0.zip`).
 
 > [!NOTE]
-> C API `1.1.0` capabilities (`ModelSync`, `WithToolChoice`, `WithSelectedSignatures`, and `WithDebuggerEnabled`) require `litert-lm.dll` built at tag `v0.20.0` (see Section 3 below) when cross-platform `1.1.0` prebuilt archives are not yet published.
+> C API `1.1.0` capabilities (`ModelSync`, `WithToolChoice`, `WithSelectedSignatures`, and `WithDebuggerEnabled`) require `litert-lm.dll` from LiteRT-LM `v0.20.1+` (staged automatically by `litertlm.FetchLib`).
 
 ---
 
@@ -11,7 +11,7 @@
 
 ### Option A: Automated Provisioning via `litertlm.FetchLib`
 
-`litertlm-go` includes a built-in helper that downloads the official Windows prebuilt archive (`litert_lm_c_api-1.0.0.zip`) and extracts `litert-lm.dll`. Use `libfetch.Fetch` with `libfetch.WithBackend("gpu")` when you also want DirectX Shader Compiler (`dxcompiler.dll`, `dxil.dll`) staged automatically:
+`litertlm-go` includes a built-in helper that downloads the official Windows prebuilt archive (`litert_lm_c_api-1.1.0.zip`), extracts `litert-lm.dll`, and automatically stages DirectX Shader Compiler (`dxcompiler.dll`, `dxil.dll`) for GPU/WebGPU support (pass `libfetch.WithBackend("cpu")` to `libfetch.Fetch` to skip DXC on CPU-only hosts):
 
 ```go
 package main
@@ -25,7 +25,7 @@ import (
 )
 
 func main() {
-    // Empty version selects the latest Windows prebuilt (v0.19.1).
+    // Empty version selects the latest Windows prebuilt (v0.20.1).
     libDir, err := litertlm.FetchLib(context.Background(), "windows", "amd64", "")
     if err != nil {
         log.Fatalf("FetchLib failed: %v", err)
@@ -36,13 +36,13 @@ func main() {
 
 ### Option B: Manual Download & Staging
 
-1. Download `litert_lm_c_api-1.0.0.zip` from [LiteRT-LM Releases](https://github.com/google-ai-edge/LiteRT-LM/releases/tag/v0.19.1).
-2. Extract the archive and copy `lib\windows_x86_64\litert-lm.dll` into your staging directory (e.g. `$Env:USERPROFILE\include\litertlm\lib`):
+1. Download `litert_lm_c_api-1.1.0.zip` from [LiteRT-LM v0.20.1](https://github.com/google-ai-edge/LiteRT-LM/releases/tag/v0.20.1).
+2. Extract the archive and copy `lib\windows_x86_64\bin\litert-lm.dll` into your staging directory (e.g. `$Env:USERPROFILE\include\litertlm\lib`):
    ```powershell
    $Env:LITERTLM_LIB = "$Env:USERPROFILE\include\litertlm\lib"
    New-Item -ItemType Directory -Path $Env:LITERTLM_LIB -Force | Out-Null
-   Expand-Archive -Path litert_lm_c_api-1.0.0.zip -DestinationPath .\litert_lm_c_api -Force
-   Copy-Item .\litert_lm_c_api\lib\windows_x86_64\litert-lm.dll $Env:LITERTLM_LIB\
+   Expand-Archive -Path litert_lm_c_api-1.1.0.zip -DestinationPath .\litert_lm_c_api -Force
+   Copy-Item .\litert_lm_c_api\lib\windows_x86_64\bin\litert-lm.dll $Env:LITERTLM_LIB\
    ```
 3. **DirectX Shader Compiler (DXC) for GPU Inference:**
    For Direct3D 12 / WebGPU execution, copy `dxcompiler.dll` and `dxil.dll` from the Windows SDK:
@@ -92,7 +92,7 @@ If you are developing custom C++ engine features or operators, compile from sour
 ```powershell
 git clone https://github.com/google-ai-edge/LiteRT-LM.git
 cd LiteRT-LM
-git checkout v0.20.0 # or v0.19.1 for C API 1.0.0 baseline
+git checkout v0.20.1 # or v0.19.1 for C API 1.0.0 baseline
 git lfs install --local
 git lfs pull
 ```
@@ -107,7 +107,7 @@ bazelisk --output_base=C:\bzl build //c:litert-lm --config=windows
 ```
 
 > [!NOTE]
-> Exact upstream tag `v0.20.0` hits an MSVC preprocessor issue in `c/engine.cc` (`#if` inside macro arguments). Use upstream `main` (which includes the MSVC fix in `c/engine.cc`) when compiling `v0.20` on Windows.
+> Exact upstream tags `v0.20.0` / `v0.20.1` hit an MSVC preprocessor issue in `c/engine.cc` (`#if` inside macro arguments). Use upstream `main` (which includes the MSVC fix in `c/engine.cc`) when compiling `v0.20` on Windows from source.
 
 ### Step 3: Stage Binaries
 

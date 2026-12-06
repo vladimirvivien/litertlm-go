@@ -41,7 +41,7 @@ import (
 )
 
 func openVisionClient(ctx context.Context, modelIDOrPath string) (*litertlm.Client, error) {
-	libDir, err := litertlm.FetchLib(ctx, runtime.GOOS, runtime.GOARCH, "v0.19.1")
+	libDir, err := litertlm.FetchLib(ctx, runtime.GOOS, runtime.GOARCH, "v0.20.1")
 	if err != nil {
 		return nil, err
 	}
@@ -218,13 +218,13 @@ Run the shipped vision and structured-extraction programs directly against the s
 
 ```bash
 # Vision description + reference comparison
-go run ./examples/vision -get-lib v0.19.1 -get-model litert-community/gemma-4-E2B-it -image ./examples/testdata/img1.png -description ./examples/testdata/img1.md
+go run ./examples/vision -get-lib v0.20.1 -get-model litert-community/gemma-4-E2B-it -image ./examples/testdata/img1.png -description ./examples/testdata/img1.md
 
 # Image-to-Go-struct extraction
-go run ./examples/extract -get-lib v0.19.1 -get-model litert-community/gemma-4-E2B-it -image ./examples/testdata/img1.png -description ./examples/testdata/img1.md
+go run ./examples/extract -get-lib v0.20.1 -get-model litert-community/gemma-4-E2B-it -image ./examples/testdata/img1.png -description ./examples/testdata/img1.md
 
 # Grammar-constrained JSON Schema and regex decoding
-go run ./examples/constrained-json -get-lib v0.19.1 -get-model litert-community/gemma3-1b-it-int4
+go run ./examples/constrained-json -get-lib v0.20.1 -get-model litert-community/gemma3-1b-it-int4
 ```
 
 ## Next Steps

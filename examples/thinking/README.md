@@ -7,6 +7,6 @@ Demonstrates reasoning controls using `WithThinking(ThinkingConfig{Enabled, Toke
 
 ```bash
 go run ./examples/thinking \
-    -get-lib v0.19.1 \
+    -get-lib v0.20.1 \
     -model /abs/path/to/Qwen3-0.6B.litertlm
 ```

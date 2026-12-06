@@ -15,7 +15,7 @@ import (
 func main() {
 	model := flag.String("model", "", "path to a .litertlm model file (or set LITERTLM_MODEL)")
 	getModel := flag.String("get-model", "", "download model from Hugging Face or URL if set")
-	getLib := flag.String("get-lib", "", "download LiteRT-LM shared library version if set (e.g. v0.19.1)")
+	getLib := flag.String("get-lib", "", "download LiteRT-LM shared library version if set (e.g. v0.20.1)")
 	libPath := flag.String("lib", os.Getenv("LITERTLM_LIB"), "directory holding LiteRT-LM shared libs (falls back to LITERTLM_LIB env)")
 	backend := flag.String("backend", "gpu", "inference backend (gpu | cpu)")
 	prompt := flag.String("prompt", "In one sentence, explain why keeping GPU weights resident improves decode latency.", "prompt to run before toggling residency")

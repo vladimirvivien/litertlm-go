@@ -1,7 +1,7 @@
 # Example: GPU-Accelerated Inference
 
-Loads the GPU-capable LiteRT-LM build, configures an engine for the
-GPU backend, and streams tokens from a single prompt.
+Configures a `Client` for the GPU backend, opens a `Chat` (applying the
+model's chat template), and streams tokens from a single prompt.
 
 For benchmark collection (init time, time-to-first-token, per-turn
 prefill / decode throughput), see
@@ -9,16 +9,13 @@ prefill / decode throughput), see
 
 ## What this example shows
 
-- Loading the GPU LiteRT-LM library with `litertlm.Load(lib, "gpu", "")`.
-- Manual configuration via the low-level API:
-  - Logging (`litertlm.SetMinLogLevel`)
-  - Engine settings (`litertlm.NewEngineSettings` with `backend="gpu"`)
-  - Engine and session lifecycle (`NewEngine`, `engine.NewSession`)
-- Streaming tokens with `Session.GenerateContentStreamCh`.
+- Configuring `litertlm.New` with `litertlm.WithBackend("gpu")` and `litertlm.WithMaxTokens`.
+- Opening a templated conversation with `client.NewChat`.
+- Streaming tokens with `Chat.SendStream`.
 
 ## Prerequisites
 
-1. LiteRT-LM shared library staged in `LITERTLM_LIB` (or fetched with `-get-lib v0.19.1`):
+1. LiteRT-LM shared library staged in `LITERTLM_LIB` (or fetched with `-get-lib v0.20.1`):
 
    - Linux: `liblitert-lm.so`
    - macOS: `liblitert-lm.dylib`
@@ -29,17 +26,27 @@ prefill / decode throughput), see
 ## Run
 
 ```bash
+go run ./examples/gpu \
+    -get-lib v0.20.1 \
+    -model /abs/path/to/gemma-4-E2B-it.litertlm
+```
+
+Or point `-lib` / `LITERTLM_LIB` at an existing directory:
+
+```bash
 LITERTLM_LIB=/abs/path/to/lib \
     go run ./examples/gpu \
     -model /abs/path/to/gemma-4-E2B-it.litertlm
 ```
 
-| Flag      | Default                                                       |
-| --------- | ------------------------------------------------------------- |
-| `-model`  | (required)                                                    |
-| `-prompt` | `"Summarise Go's approach to concurrency in one paragraph."`  |
-| `-max`    | `1024`                                                        |
-| `-lib`    | `$LITERTLM_LIB`                                               |
+| Flag         | Default                                                      |
+| ------------ | ------------------------------------------------------------ |
+| `-model`     | `$LITERTLM_MODEL` (required unless `-get-model` is set)      |
+| `-get-model` | `""` (Hugging Face repo/shorthand or URL)                    |
+| `-get-lib`   | `""` (e.g. `v0.20.1`)                                        |
+| `-lib`       | `$LITERTLM_LIB`                                              |
+| `-prompt`    | `"Summarise Go's approach to concurrency in one paragraph."` |
+| `-max`       | `1024`                                                       |
 
 ## Expected output
 

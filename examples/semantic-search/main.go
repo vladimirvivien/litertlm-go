@@ -90,7 +90,7 @@ func bindCommonFlags(fs *flag.FlagSet) *commonFlags {
 	fs.StringVar(&f.model, "model", "", "path to an embedding .litertlm model file (or set LITERTLM_MODEL)")
 	fs.StringVar(&f.getModel, "get-model", "", "download model from Hugging Face or URL if set (e.g. litert-community/embeddinggemma-2-text-vision-440m-litert-lm)")
 	fs.StringVar(&f.libPath, "lib", os.Getenv("LITERTLM_LIB"), "directory holding LiteRT-LM shared libs (falls back to LITERTLM_LIB env)")
-	fs.StringVar(&f.getLib, "get-lib", "", "download LiteRT-LM shared library version if set (e.g. v0.19.1)")
+	fs.StringVar(&f.getLib, "get-lib", "", "download LiteRT-LM shared library version if set (e.g. v0.20.1)")
 	fs.StringVar(&f.backend, "backend", "cpu", "inference backend (cpu | gpu | npu)")
 	fs.StringVar(&f.visionBackend, "vision-backend", "", "optional vision encoder backend override (cpu | gpu | npu)")
 	fs.StringVar(&f.audioBackend, "audio-backend", "", "optional audio encoder backend override (cpu | gpu | npu)")

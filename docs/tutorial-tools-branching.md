@@ -47,7 +47,7 @@ var weatherDB = map[string]WeatherOut{
 
 func main() {
 	ctx := context.Background()
-	libDir, err := litertlm.FetchLib(ctx, runtime.GOOS, runtime.GOARCH, "v0.19.1")
+	libDir, err := litertlm.FetchLib(ctx, runtime.GOOS, runtime.GOARCH, "v0.20.1")
 	if err != nil { log.Fatal(err) }
 	modelPath, err := litertlm.FetchModel(ctx, "litert-community/gemma3-1b-it-int4")
 	if err != nil { log.Fatal(err) }
@@ -191,17 +191,17 @@ _ = session.RewindToCheckpoint("after-prefix")
 
 ```bash
 # Auto-dispatched calculator tool
-go run ./examples/autotool -get-lib v0.19.1 -get-model litert-community/gemma3-1b-it-int4
+go run ./examples/autotool -get-lib v0.20.1 -get-model litert-community/gemma3-1b-it-int4
 
 # ToolPolicyReturnOnError vs ToolPolicyInformOnError
-go run ./examples/tool-policy -get-lib v0.19.1 -get-model litert-community/gemma3-1b-it-int4 -policy inform
+go run ./examples/tool-policy -get-lib v0.20.1 -get-model litert-community/gemma3-1b-it-int4 -policy inform
 
 # Forced / allowed ToolChoice policies (C API 1.1+)
-go run ./examples/tool-choice -get-lib v0.19.1 -get-model litert-community/gemma3-1b-it-int4
+go run ./examples/tool-choice -get-lib v0.20.1 -get-model litert-community/gemma3-1b-it-int4
 
 # High-level Chat.Clone and low-level Session checkpoints
-go run ./examples/clone -get-lib v0.19.1 -get-model litert-community/gemma3-1b-it-int4
-go run ./examples/checkpoints -get-lib v0.19.1 -get-model litert-community/gemma3-1b-it-int4
+go run ./examples/clone -get-lib v0.20.1 -get-model litert-community/gemma3-1b-it-int4
+go run ./examples/checkpoints -get-lib v0.20.1 -get-model litert-community/gemma3-1b-it-int4
 ```
 
 ## Next Steps

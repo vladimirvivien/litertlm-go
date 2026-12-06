@@ -159,9 +159,10 @@ func resolveOwnerRepo(owner, rawModel string, variant string) (ResolvedTarget, e
 			repo = rawModel
 			baseFile = strings.TrimSuffix(rawModel, "-litert-lm")
 		} else {
-			// Shorthand under litert-community like gemma-4-E4B-it
+			// Shorthand under litert-community like gemma-4-E4B-it or medgemma-2-e4b-it
 			baseFile = rawModel
-			if strings.HasPrefix(strings.ToLower(rawModel), "gemma-4-") || strings.HasPrefix(strings.ToLower(rawModel), "gemma4-") {
+			lower := strings.ToLower(rawModel)
+			if strings.HasPrefix(lower, "gemma-4-") || strings.HasPrefix(lower, "gemma4-") || strings.HasPrefix(lower, "medgemma-2-") {
 				repo = rawModel + "-litert-lm"
 			} else {
 				repo = rawModel

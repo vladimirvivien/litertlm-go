@@ -8,6 +8,6 @@ constraints (`ConstraintJSONSchema` and `ConstraintRegex`).
 
 ```bash
 go run ./examples/constrained-json \
-    -get-lib v0.19.1 \
+    -get-lib v0.20.1 \
     -get-model litert-community/gemma3-1b-it-int4
 ```

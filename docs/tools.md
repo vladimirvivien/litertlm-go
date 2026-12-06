@@ -250,7 +250,7 @@ if errors.Is(err, litertlm.ErrUnimplemented) {
 }
 ```
 
-`WithToolChoice` requires LiteRT-LM C API `1.1+`; against C API `1.0.0`, the call fails cleanly with a `*CError` wrapping `ErrUnimplemented`. See [`examples/tool-choice/`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/tool-choice).
+`WithToolChoice` requires LiteRT-LM C API `1.1+`; against C API `1.0.0`, the call fails cleanly with a `*CError` wrapping `ErrUnimplemented`. Official `v0.20.1` prebuilt binaries support `ToolChoiceAuto()`, while non-`"auto"` policies require a source build compiled with `--define=LITERT_LM_FST_CONSTRAINTS_DISABLED=1` (returning `ErrFailedPrecondition` otherwise). See [`examples/tool-choice/`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/tool-choice).
 
 ## See also
 

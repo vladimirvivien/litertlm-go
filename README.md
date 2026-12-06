@@ -53,8 +53,7 @@ import (
 func main() {
 	ctx := context.Background()
 
-	// 1. Fetch prebuilt shared libraries automatically (cached locally; "" picks
-	// the latest prebuilt for the platform: v0.20.0 on macOS, v0.19.1 on Linux/Windows)
+	// 1. Fetch prebuilt shared libraries automatically (cached locally; "" selects v0.20.1)
 	libDir, err := litertlm.FetchLib(ctx, runtime.GOOS, runtime.GOARCH, "")
 	if err != nil {
 		log.Fatalf("FetchLib failed: %v", err)
@@ -105,7 +104,7 @@ LITERTLM_MODEL=/abs/path/to/gemma3-1b-it-int4.litertlm \
 * **Windows Manual Staging & DXC Setup:** [`LITERTLM-BUILD-WINDOWS.md`](./LITERTLM-BUILD-WINDOWS.md)
 
 > [!NOTE]
-> Minimum supported upstream C-API runtime: **LiteRT-LM v0.19.1** (C API `1.0.0`); full C API `1.1.0` parity targets **LiteRT-LM v0.20.0**.
+> Minimum supported upstream C-API runtime: **LiteRT-LM v0.19.1** (C API `1.0.0`); full C API `1.1.0` parity targets **LiteRT-LM v0.20.1**.
 
 ---
 
@@ -115,22 +114,22 @@ Every example in `examples/` supports automated provisioning flags for zero-conf
 
 ```bash
 # Automatically fetch dependencies and run:
-go run ./examples/hello -get-lib v0.19.1 -get-model litert-community/gemma3-1b-it-int4
+go run ./examples/hello -get-lib v0.20.1 -get-model litert-community/gemma3-1b-it-int4
 
 # Inspect model modalities, thinking, tool calling, and sampler defaults:
-go run ./examples/capabilities -get-lib v0.19.1 -get-model litert-community/gemma-4-E2B-it
+go run ./examples/capabilities -get-lib v0.20.1 -get-model litert-community/gemma-4-E2B-it
 
 # Enforce JSON Schema output with grammar-constrained decoding:
-go run ./examples/constrained-json -get-lib v0.19.1 -get-model litert-community/gemma3-1b-it-int4
+go run ./examples/constrained-json -get-lib v0.20.1 -get-model litert-community/gemma3-1b-it-int4
 
 # Multi-branch KV-cache checkpoints, rewinding, and session cloning:
-go run ./examples/checkpoints -get-lib v0.19.1 -get-model litert-community/gemma3-1b-it-int4
+go run ./examples/checkpoints -get-lib v0.20.1 -get-model litert-community/gemma3-1b-it-int4
 
 # Automated tool-calling with Go struct reflection:
-go run ./examples/autotool -get-lib v0.19.1 -get-model litert-community/gemma3-1b-it-int4
+go run ./examples/autotool -get-lib v0.20.1 -get-model litert-community/gemma3-1b-it-int4
 
 # Multimodal semantic search and zero-shot classification over files and images:
-go run ./examples/semantic-search search -get-lib v0.19.1 -get-model litert-community/embeddinggemma-2-text-vision-440m-litert-lm -dir ./examples/testdata -query "parking lot"
+go run ./examples/semantic-search search -get-lib v0.20.1 -get-model litert-community/embeddinggemma-2-text-vision-440m-litert-lm -dir ./examples/testdata -query "parking lot"
 ```
 
 See [`examples/README.md`](./examples/README.md) for the complete index of 48 runnable examples.

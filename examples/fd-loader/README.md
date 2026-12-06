@@ -18,5 +18,5 @@ go run . -model /path/to/model.litertlm -prompt "What is the capital of France?"
 
 With automatic library and model provisioning:
 ```bash
-go run . -get-lib v0.19.1 -get-model litert-community/gemma3-1b-it-int4
+go run . -get-lib v0.20.1 -get-model litert-community/gemma3-1b-it-int4
 ```
