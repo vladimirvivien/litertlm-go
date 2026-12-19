@@ -1,6 +1,6 @@
 # Examples Gallery
 
-`litertlm-go` ships with **48 self-contained runnable Go programs** under `examples/`, covering every API surface from one-line prompt generation to low-level KV-cache checkpoints, differential model sync, and semantic search. Browse by capability below to find working code you can run immediately on Linux, macOS, or Windows.
+`litertlm-go` ships with **50 self-contained runnable Go programs** under `examples/`, covering every API surface from one-line prompt generation to low-level KV-cache checkpoints, differential model sync, experimental decision scoring, and semantic search. Browse by capability below to find working code you can run immediately on Linux, macOS, or Windows.
 
 ## How to Run Any Example
 
@@ -76,6 +76,7 @@ Combine text, image, and audio `Part` slices across one-shot generation, streami
 | Example | API Surface Demonstrated | Run It |
 |---|---|---|
 | [`vision`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/vision) | Image + text Q&A via `GenerateMulti` and reference comparison | `go run ./examples/vision -get-lib v0.20.1 -get-model litert-community/gemma-4-E2B-it -image ./examples/testdata/img1.png -description ./examples/testdata/img1.md` |
+| [`video-frames`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/video-frames) | Caller-sampled video frames via `VideoFrames` and `Chat.SendMulti` | `go run ./examples/video-frames -get-lib v0.21.0 -get-model litert-community/gemma-4-E2B-it` |
 | [`audio`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/audio) | Audio transcription and analysis with `AudioFromFile` and `GenerateMulti` | `go run ./examples/audio -help` |
 | [`extract`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/extract) | Extract typed Go structs straight from images using `GenerateDataMulti[T]` | `go run ./examples/extract -get-lib v0.20.1 -get-model litert-community/gemma-4-E2B-it -image ./examples/testdata/img1.png -description ./examples/testdata/img1.md` |
 | [`raw-multi`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/raw-multi) | Compare `GenerateMulti`, `GenerateMultiStream`, and `GenerateMultiResponse` on the same input | `go run ./examples/raw-multi -help` |
@@ -90,6 +91,7 @@ Build local retrieval indexes and zero-shot classifiers powered by multimodal `E
 |---|---|---|
 | [`embed`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/embed) | Text, batch, optional multimodal, overflow handling, and Matryoshka truncation via `EmbeddingClient` | `go run ./examples/embed -get-lib v0.20.1 -get-model litert-community/embeddinggemma-2-text-vision-440m-litert-lm` |
 | [`semantic-search`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/semantic-search) | Reusable `search` index and zero-shot `classify` packages plus interactive multimodal CLI | `go run ./examples/semantic-search search -get-lib v0.20.1 -get-model litert-community/embeddinggemma-2-text-vision-440m-litert-lm -dir ./examples/testdata -query "parked cars"` |
+| [`decision`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/decision) | Experimental `DecisionEngine` (`noul`, `choice`, `score`) via `DecisionClient` or `Client.Decide` (`1.2+`) | `go run ./examples/decision -get-lib v0.21.0 -get-model litert-community/gemma3-1b-it-int4` |
 
 ---
 

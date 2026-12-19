@@ -29,6 +29,7 @@ go run ./examples/<name> [-backend cpu|gpu]
 | `examples/hello/`             | Minimal `Generate`                                                 |
 | `examples/stream/`            | `GenerateStream` with range-over-func                              |
 | `examples/embed/`             | Standalone text, multimodal, batch, and Matryoshka-truncated embeddings with `EmbeddingClient` |
+| `examples/decision/`          | Experimental `DecisionEngine` (`noul`, `choice`, `score`) via `DecisionClient` or `Client.Decide` (`C API 1.2.0+`) |
 | `examples/semantic-search/`   | Modular `search` and zero-shot `classify` packages + CLI over mixed text and images |
 | `examples/chat/`              | Multi-turn `Chat` with a system prompt                             |
 | `examples/chat-history/`      | Seed `Chat` with a prior transcript via `WithInitialMessages` + `WithExtraContext` / `WithFilterChannelContentFromKVCache` / `WithMaxToolHops` |

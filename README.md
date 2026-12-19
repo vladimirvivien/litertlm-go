@@ -19,6 +19,7 @@ A high-performance Go binding for Google's [LiteRT-LM](https://github.com/google
 * 🎯 **Constrained Decoding & Logit Controls** — Enforce JSON Schema or regex grammars (`WithConstraint`, `ConstraintProviderLLGuidance`), apply repetition/presence/frequency penalties, block repeated n-grams, and suppress specific token IDs.
 * 🖼️ **Multimodal Inputs** — Process text, image, audio, and caller-sampled video frame (`VideoFrames`) inputs in any order using a unified Go interface, with automatic modality backend resolution (`WithAutoModalities`).
 * 🧭 **Standalone Multimodal Embeddings** — Generate single, batch, and multimodal vectors with `EmbeddingClient`, overflow chunking, L2 normalization, and Matryoshka truncation.
+* 🧪 **Experimental Decision Engine** — Score `noul` (boolean), `choice` (classification), and `score` (rubric rating) questions over shared text input with `DecisionClient` or `Client.Decide` (C API `1.2.0+`).
 * 🛠️ **Automated Tool Calling** — Build standalone or client-registered Go functions (`NewTool` / `RegisterTool`) with automatic dispatch, streaming tool calls, serialized lifecycle hooks (`WithToolObserver`), per-tool error recovery policies, and OpenAI-style `ToolChoice` policies (C API `1.1+`).
 * 📐 **Structured JSON Output** — Extract model outputs directly into Go structs with type-safe generic helpers (`GenerateData[T]`, `GenerateDataMulti[T]`).
 * ⚡ **Hardware Acceleration, Residency & Diagnostics** — Run on CPU (XNNPACK / YNNPACK), GPU (WebGPU / Direct3D 12 / Metal), or NPU with configurable speculative decoding (`Off`, `On`, `Adaptive`), dynamic Metal residency control (`Client.SetMetalResidency`), and AI Edge Debugger trace captures (`WithDebuggerEnabled`, C API `1.1+`).
@@ -130,9 +131,12 @@ go run ./examples/autotool -get-lib v0.21.0 -get-model litert-community/gemma3-1
 
 # Multimodal semantic search and zero-shot classification over files and images:
 go run ./examples/semantic-search search -get-lib v0.21.0 -get-model litert-community/embeddinggemma-2-text-vision-440m-litert-lm -dir ./examples/testdata -query "parking lot"
+
+# Experimental Decision Engine (noul, choice, score) over shared text input:
+go run ./examples/decision -get-lib v0.21.0 -get-model litert-community/gemma3-1b-it-int4
 ```
 
-See [`examples/README.md`](./examples/README.md) for the complete index of 48 runnable examples.
+See [`examples/README.md`](./examples/README.md) for the complete index of 50 runnable examples.
 
 ### Multimodal Demo
 
@@ -149,6 +153,7 @@ See [`examples/README.md`](./examples/README.md) for the complete index of 48 ru
 * [Chat Guide](https://vladimirvivien.github.io/litertlm-go/chat/) — Multi-turn dialogue, thinking, constraints, logit penalties, and cloning
 * [Tools Guide](https://vladimirvivien.github.io/litertlm-go/tools/) — Typed and raw tools, dispatch policies, and tool selection
 * [Embeddings Guide](https://vladimirvivien.github.io/litertlm-go/embeddings/) — Standalone text, multimodal, batch, and Matryoshka embeddings
+* [Decisions Guide](https://vladimirvivien.github.io/litertlm-go/decisions/) — Experimental `DecisionEngine` (`noul`, `choice`, `score`) in standalone and shared modes
 * [Structured Output](https://vladimirvivien.github.io/litertlm-go/structured-output/) — JSON extraction via `GenerateData[T]` and grammar constraints
 * [Low-Level API](https://vladimirvivien.github.io/litertlm-go/low-level/) — Prefill/decode, checkpoints, cloning, scoring, and handle lifetimes
 * [Supported Models](https://vladimirvivien.github.io/litertlm-go/models/) — Model support matrix, memory sizing, and tuning

@@ -10,6 +10,7 @@ Common reasons to drop down:
 - **Per-turn constraint, thinking & penalty handles.** Configure `OptionalArgs` with `SetThinkingConfig`, `SetConstraint`, `SetRepetitionPenalty`, `SetNoRepeatNgram`, `SetSuppressTokens`, and `SetToolChoice` (C API `1.1+`).
 - **Model capability inspection.** Read `.litertlm` metadata (`ModelType`, `MaxContextTokens`, `IsDynamicContext`, `ModalitySupportedBackends`, NPU/SoC metadata, embedding dimensions) directly via `OpenLoadedFile` / `LoadedFile` without creating an engine.
 - **Standalone embedding engines.** Use `EmbeddingEngineSettings`, `EmbeddingEngine`, `EmbeddingOptions`, `EmbeddingResponse`, and `EmbeddingResponses` directly when reusing `InputData` buffers or option handles across calls.
+- **Experimental decision engine (`C API 1.2+`).** Build reusable `DecisionRequest` / `DecisionQuestion` / `DecisionOption` handles and call `DecisionEngine.Decide` over a standalone or shared `Engine` (see [Decisions](decisions.md)).
 - **Differential model sync (`C API 1.1+`).** Drive `NewModelSyncOptions`, `NewModelSyncPlanFromFile`, `ModelSyncUpdate`, and `ModelSyncCacheSync` directly over a custom `RangeFetcher` or `ModelSyncRangeWriter`.
 - **Runtime Metal residency, GPU controls & debugger captures.** Toggle residency with `Engine.SetMetalResidency`, configure experimental GPU options (`EngineSettings.SetGPUUseIRModel`, `SetHeadChunkedAttentionMiB`, `SetKVCacheType`), configure `EngineSettings.SetEnableDebugger(true)` (`C API 1.1+`), and inspect trace folders via `Session.DebugInfo` / `Session.DebugCaptureDir` and `Conversation.SessionDebugInfo` / `Conversation.DebugCaptureDir`.
 - **Single-threaded execution.** Drive caller-thread scheduling with `SetSingleThreadedExecution(true)` paired with `Conversation.WaitUntilDone`.
@@ -38,6 +39,9 @@ Common reasons to drop down:
 | `litertlm.NewEmbeddingClient(...)`    | `Load` + `NewEmbeddingEngineSettings` + setters + `NewEmbeddingEngine`                                                     |
 | `embedClient.Embed(ctx, text, ...)`   | `NewTextInputString` + `NewEmbeddingOptions` + `embeddingEngine.ComputeEmbedding` + `Values` + `Delete`s                   |
 | `embedClient.EmbedBatch(ctx, ...)`    | Build `[][]InputData` + `embeddingEngine.ComputeEmbeddingBatch` + `EmbeddingResponses.Values` + `Delete`s                  |
+| `client.Decide(ctx, text, qs, ...)`   | Lazily call `engine.NewDecisionEngine()` + build `DecisionRequest` + `decisionEngine.Decide` + `Answers()` + `Delete`s       |
+| `litertlm.NewDecisionClient(...)`     | `Load` + `NewEngineSettings` / `NewEngineSettingsFromFD` + setters + `NewDecisionEngine`                                     |
+| `decisionClient.Decide(...)`          | Build `[]InputData` + `DecisionRequest` + `decisionEngine.Decide` + `Answers()` + `Delete`s                                  |
 | `client.SetMetalResidency(on)`        | `engine.SetMetalResidency(on)`                                                                                             |
 | `chat.DebugCaptureDir()`              | `conv.SessionDebugInfo()` + `SessionDebugInfo.CaptureDir()` + `SessionDebugInfo.Delete()`                                  |
 | `litertlm.PlanModelSync(...)`         | `NewModelSyncOptions` + `NewModelSyncPlanFromFile` + `ModelSyncPlanHandle.Snapshot` + `Delete`s                            |
@@ -46,7 +50,7 @@ Common reasons to drop down:
 
 ## Resource lifetime management
 
-The low-level API surfaces each C handle as a `uintptr` value type (`Engine`, `Session`, `EngineSettings`, `SessionConfig`, `Conversation`, `ConversationConfig`, `OptionalArgs`, `Responses`, `BenchmarkInfo`, `JSONResponse`, `InputData`, `LoadedFile`, `EmbeddingEngine`, `EmbeddingEngineSettings`, `EmbeddingOptions`, `EmbeddingResponse`, `EmbeddingResponses`, `ModelSyncOptionsHandle`, `ModelSyncPlanHandle`, `ModelSyncResultHandle`, `SessionDebugInfo`). Each provides a `.Delete()` method. `ModelSyncRangeWriter` is a borrowed handle valid only for the duration of a `RangeFetcher` callback and must not be retained. Low-level setters return `error`, wrapping C status failures in `*CError` with thread-local error messages and `StatusCode` sentinels.
+The low-level API surfaces each C handle as a `uintptr` value type (`Engine`, `Session`, `EngineSettings`, `SessionConfig`, `Conversation`, `ConversationConfig`, `OptionalArgs`, `Responses`, `BenchmarkInfo`, `JSONResponse`, `InputData`, `LoadedFile`, `EmbeddingEngine`, `EmbeddingEngineSettings`, `EmbeddingOptions`, `EmbeddingResponse`, `EmbeddingResponses`, `ModelSyncOptionsHandle`, `ModelSyncPlanHandle`, `ModelSyncResultHandle`, `SessionDebugInfo`, `DecisionEngine`, `DecisionQuestion`, `DecisionOption`, `DecisionRequest`, `DecisionResponse`). Each provides a `.Delete()` method. `ModelSyncRangeWriter` is a borrowed handle valid only for the duration of a `RangeFetcher` callback and must not be retained. Low-level setters return `error`, wrapping C status failures in `*CError` with thread-local error messages and `StatusCode` sentinels.
 
 **Rules of thumb:**
 

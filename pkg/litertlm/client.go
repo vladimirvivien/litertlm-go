@@ -37,6 +37,9 @@ type Client struct {
 	capsMu sync.Mutex
 	caps   *ModelCapabilities
 
+	decisionMu     sync.Mutex
+	decisionEngine DecisionEngine
+
 	toolsMu      sync.Mutex
 	tools        map[string]ToolDefinition       // populated by RegisterTool & capture tools
 	captureTools map[reflect.Type]ToolDefinition // populated by getOrSynthesizeCaptureTool
@@ -77,29 +80,33 @@ func New(ctx context.Context, opts ...Option) (*Client, error) {
 }
 
 func validateClientConfig(cfg *clientConfig) error {
+	return validateEngineClientConfig("New", cfg)
+}
+
+func validateEngineClientConfig(caller string, cfg *clientConfig) error {
 	if cfg.enableDebugger != nil && *cfg.enableDebugger {
 		dir := strings.TrimSpace(cfg.cacheDir)
 		if dir == "" || dir == ":memory" || dir == ":nocache" {
-			return fmt.Errorf("litertlm: New: WithDebuggerEnabled(true) requires a writable disk WithCacheDir (got %q): %w", cfg.cacheDir, ErrInvalidArgument)
+			return fmt.Errorf("litertlm: %s: WithDebuggerEnabled(true) requires a writable disk WithCacheDir (got %q): %w", caller, cfg.cacheDir, ErrInvalidArgument)
 		}
 	}
 	switch {
 	case cfg.maxQueueDepth != nil && *cfg.maxQueueDepth < 0:
-		return fmt.Errorf("litertlm: New: %w: WithMaxQueueDepth must be >= 0 (got %d)", ErrInvalidArgument, *cfg.maxQueueDepth)
+		return fmt.Errorf("litertlm: %s: %w: WithMaxQueueDepth must be >= 0 (got %d)", caller, ErrInvalidArgument, *cfg.maxQueueDepth)
 	case needsAutoModalities(cfg) && cfg.modelPath == "":
-		return fmt.Errorf("litertlm: New: %w: WithAutoModalities / \"auto\" modality backend requires a file path model source", ErrInvalidArgument)
+		return fmt.Errorf("litertlm: %s: %w: WithAutoModalities / \"auto\" modality backend requires a file path model source", caller, ErrInvalidArgument)
 	case cfg.visionDispatchLibDir != "":
-		return fmt.Errorf("litertlm: New: %w: WithVisionDispatchLibDir is only supported by NewEmbeddingClient", ErrInvalidArgument)
+		return fmt.Errorf("litertlm: %s: %w: WithVisionDispatchLibDir is only supported by NewEmbeddingClient", caller, ErrInvalidArgument)
 	case cfg.audioDispatchLibDir != "":
-		return fmt.Errorf("litertlm: New: %w: WithAudioDispatchLibDir is only supported by NewEmbeddingClient", ErrInvalidArgument)
+		return fmt.Errorf("litertlm: %s: %w: WithAudioDispatchLibDir is only supported by NewEmbeddingClient", caller, ErrInvalidArgument)
 	case cfg.maxInputLength != nil:
-		return fmt.Errorf("litertlm: New: %w: WithMaxInputLength is only supported by NewEmbeddingClient", ErrInvalidArgument)
+		return fmt.Errorf("litertlm: %s: %w: WithMaxInputLength is only supported by NewEmbeddingClient", caller, ErrInvalidArgument)
 	case cfg.minInputLength != nil:
-		return fmt.Errorf("litertlm: New: %w: WithMinInputLength is only supported by NewEmbeddingClient", ErrInvalidArgument)
+		return fmt.Errorf("litertlm: %s: %w: WithMinInputLength is only supported by NewEmbeddingClient", caller, ErrInvalidArgument)
 	case cfg.minVisionTokensPerImage != nil:
-		return fmt.Errorf("litertlm: New: %w: WithMinVisionTokensPerImage is only supported by NewEmbeddingClient", ErrInvalidArgument)
+		return fmt.Errorf("litertlm: %s: %w: WithMinVisionTokensPerImage is only supported by NewEmbeddingClient", caller, ErrInvalidArgument)
 	case cfg.appleCoreAIComputeUnit != "":
-		return fmt.Errorf("litertlm: New: %w: WithAppleCoreAIComputeUnit is only supported by NewEmbeddingClient", ErrInvalidArgument)
+		return fmt.Errorf("litertlm: %s: %w: WithAppleCoreAIComputeUnit is only supported by NewEmbeddingClient", caller, ErrInvalidArgument)
 	}
 	return nil
 }
@@ -303,6 +310,13 @@ func (c *Client) Close() error {
 		return nil
 	}
 	c.closed = true
+	// Destroy any child DecisionEngine strictly before the parent Engine.
+	// c.mu.Lock already excludes all c.withEngine callers, so c.decisionMu
+	// is not acquired here.
+	if c.decisionEngine != 0 {
+		c.decisionEngine.Delete()
+		c.decisionEngine = 0
+	}
 	c.engine.Delete()
 	c.settings.Delete()
 	c.engine = 0

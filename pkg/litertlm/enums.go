@@ -311,3 +311,28 @@ func (k KVCacheType) String() string {
 		return "KVCacheType(" + strconv.Itoa(int(k)) + ")"
 	}
 }
+
+// DecisionAnswerType mirrors `LiteRtLmDecisionAnswerType` in c/decision_engine.h
+// (experimental C API 1.2.0+). New values may be added in later runtime
+// releases; callers must handle unknown values.
+type DecisionAnswerType int32
+
+const (
+	DecisionAnswerNoul   DecisionAnswerType = 0
+	DecisionAnswerChoice DecisionAnswerType = 1
+	DecisionAnswerScore  DecisionAnswerType = 2
+)
+
+// String returns the human-readable name of the decision answer type.
+func (t DecisionAnswerType) String() string {
+	switch t {
+	case DecisionAnswerNoul:
+		return "Noul"
+	case DecisionAnswerChoice:
+		return "Choice"
+	case DecisionAnswerScore:
+		return "Score"
+	default:
+		return "DecisionAnswerType(" + strconv.Itoa(int(t)) + ")"
+	}
+}

@@ -339,6 +339,40 @@ var (
 	experimentalConversationGetSessionDebugInfoFunc          = &lazyFun{name: "litert_lm_experimental_conversation_get_session_debug_info", ret: &ffi.TypeSint32, args: argsPtrPtr}
 	experimentalSessionDebugInfoDeleteFunc                   = &lazyFun{name: "litert_lm_experimental_session_debug_info_delete", ret: &ffi.TypeVoid, args: argsPtr}
 	experimentalSessionDebugInfoGetCaptureDirFunc            = &lazyFun{name: "litert_lm_experimental_session_debug_info_get_capture_dir", ret: &ffi.TypeSint32, args: argsPtrPtr}
+
+	// ---- Experimental Decision Engine (c/decision_engine.h, C API 1.2.0+) ----
+	experimentalDecisionEngineCreateFunc                  = &lazyFun{name: "litert_lm_experimental_decision_engine_create", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	experimentalDecisionEngineCreateFromEngineFunc        = &lazyFun{name: "litert_lm_experimental_decision_engine_create_from_engine", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	experimentalDecisionEngineDeleteFunc                  = &lazyFun{name: "litert_lm_experimental_decision_engine_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	experimentalDecisionEngineDecideFunc                  = &lazyFun{name: "litert_lm_experimental_decision_engine_decide", ret: &ffi.TypeSint32, args: argsPtrPtrSizeTPtrPtr}
+	experimentalDecisionQuestionCreateNoulFunc            = &lazyFun{name: "litert_lm_experimental_decision_question_create_noul", ret: &ffi.TypeSint32, args: argsPtrPtrPtr}
+	experimentalDecisionQuestionCreateChoiceFunc          = &lazyFun{name: "litert_lm_experimental_decision_question_create_choice", ret: &ffi.TypeSint32, args: argsPtrPtrPtr}
+	experimentalDecisionQuestionCreateScoreFunc           = &lazyFun{name: "litert_lm_experimental_decision_question_create_score", ret: &ffi.TypeSint32, args: argsPtrPtrPtr}
+	experimentalDecisionQuestionDeleteFunc                = &lazyFun{name: "litert_lm_experimental_decision_question_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	experimentalDecisionQuestionSetTrueDescriptionFunc    = &lazyFun{name: "litert_lm_experimental_decision_question_set_true_description", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	experimentalDecisionQuestionSetFalseDescriptionFunc   = &lazyFun{name: "litert_lm_experimental_decision_question_set_false_description", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	experimentalDecisionQuestionAddOptionFunc             = &lazyFun{name: "litert_lm_experimental_decision_question_add_option", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	experimentalDecisionQuestionAddLevelFunc              = &lazyFun{name: "litert_lm_experimental_decision_question_add_level", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	experimentalDecisionOptionCreateFunc                  = &lazyFun{name: "litert_lm_experimental_decision_option_create", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	experimentalDecisionOptionDeleteFunc                  = &lazyFun{name: "litert_lm_experimental_decision_option_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	experimentalDecisionOptionSetDescriptionFunc          = &lazyFun{name: "litert_lm_experimental_decision_option_set_description", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	experimentalDecisionRequestCreateFunc                 = &lazyFun{name: "litert_lm_experimental_decision_request_create", ret: &ffi.TypeSint32, args: argsPtr}
+	experimentalDecisionRequestDeleteFunc                 = &lazyFun{name: "litert_lm_experimental_decision_request_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	experimentalDecisionRequestSetTemperatureFunc         = &lazyFun{name: "litert_lm_experimental_decision_request_set_temperature", ret: &ffi.TypeSint32, args: argsPtrFloat}
+	experimentalDecisionRequestAddQuestionFunc            = &lazyFun{name: "litert_lm_experimental_decision_request_add_question", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	experimentalDecisionResponseDeleteFunc                = &lazyFun{name: "litert_lm_experimental_decision_response_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	experimentalDecisionResponseGetNumAnswersFunc         = &lazyFun{name: "litert_lm_experimental_decision_response_get_num_answers", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	experimentalDecisionResponseGetAnswerIDAtFunc         = &lazyFun{name: "litert_lm_experimental_decision_response_get_answer_id_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
+	experimentalDecisionResponseGetAnswerTypeAtFunc       = &lazyFun{name: "litert_lm_experimental_decision_response_get_answer_type_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
+	experimentalDecisionResponseGetConfidenceAtFunc       = &lazyFun{name: "litert_lm_experimental_decision_response_get_confidence_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
+	experimentalDecisionResponseGetNoulAtFunc             = &lazyFun{name: "litert_lm_experimental_decision_response_get_noul_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
+	experimentalDecisionResponseGetNoulValueAtFunc        = &lazyFun{name: "litert_lm_experimental_decision_response_get_noul_value_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
+	experimentalDecisionResponseGetChoiceAtFunc           = &lazyFun{name: "litert_lm_experimental_decision_response_get_choice_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
+	experimentalDecisionResponseGetScoreAtFunc            = &lazyFun{name: "litert_lm_experimental_decision_response_get_score_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
+	experimentalDecisionResponseGetMostLikelyLevelAtFunc  = &lazyFun{name: "litert_lm_experimental_decision_response_get_most_likely_level_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
+	experimentalDecisionResponseGetNumProbabilitiesAtFunc = &lazyFun{name: "litert_lm_experimental_decision_response_get_num_probabilities_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
+	experimentalDecisionResponseGetProbabilitiesAtFunc    = &lazyFun{name: "litert_lm_experimental_decision_response_get_probabilities_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
+	experimentalDecisionResponseGetOptionIDsAtFunc        = &lazyFun{name: "litert_lm_experimental_decision_response_get_option_ids_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
 )
 
 // loadFuncs stashes the opened library so lazyFun can resolve symbols

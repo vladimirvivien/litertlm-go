@@ -281,3 +281,21 @@ func TestPhase3aEnumValuesAndStrings(t *testing.T) {
 		}
 	}
 }
+
+func TestDecisionAnswerTypeValuesAndStrings(t *testing.T) {
+	cases := []struct {
+		got  DecisionAnswerType
+		raw  int32
+		want string
+	}{
+		{DecisionAnswerNoul, 0, "Noul"},
+		{DecisionAnswerChoice, 1, "Choice"},
+		{DecisionAnswerScore, 2, "Score"},
+		{DecisionAnswerType(99), 99, "DecisionAnswerType(99)"},
+	}
+	for _, tc := range cases {
+		if int32(tc.got) != tc.raw || tc.got.String() != tc.want {
+			t.Errorf("DecisionAnswerType(%d) = %q, want %q (raw=%d)", tc.got, tc.got.String(), tc.want, tc.raw)
+		}
+	}
+}

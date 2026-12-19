@@ -5,8 +5,8 @@ package litertlm
 //
 // The types mirror the opaque struct names declared in LiteRT-LM's C headers
 // (c/engine.h, c/conversation.h, c/embedding_engine.h, c/model_info.h,
-// c/model_sync.h) so a reader moving between the C and Go layers can follow
-// the correspondence by sight.
+// c/model_sync.h, c/decision_engine.h) so a reader moving between the C and Go
+// layers can follow the correspondence by sight.
 
 // Engine wraps a LiteRtLmEngine* and owns a loaded model.
 type Engine uintptr
@@ -89,3 +89,21 @@ type ModelSyncResultHandle uintptr
 // SessionDebugInfo wraps a LiteRtLmSessionDebugInfo* holding debugger capture
 // metadata for a Session or Conversation.
 type SessionDebugInfo uintptr
+
+// DecisionEngine wraps a LiteRtLmDecisionEngine* for answering typed
+// probabilistic questions over shared text input (experimental C API 1.2.0+).
+type DecisionEngine uintptr
+
+// DecisionQuestion wraps a LiteRtLmDecisionQuestion* added to a DecisionRequest.
+type DecisionQuestion uintptr
+
+// DecisionOption wraps a LiteRtLmDecisionOption* added to a choice question.
+type DecisionOption uintptr
+
+// DecisionRequest wraps a LiteRtLmDecisionRequest* holding questions and
+// decision parameters.
+type DecisionRequest uintptr
+
+// DecisionResponse wraps a LiteRtLmDecisionResponse* holding one answer per
+// question in request order.
+type DecisionResponse uintptr

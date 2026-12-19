@@ -25,6 +25,11 @@ func TestHandleTypesAreUintptr(t *testing.T) {
 		{"Conversation", unsafe.Sizeof(Conversation(0)), uintptr(Conversation(0))},
 		{"ConversationConfig", unsafe.Sizeof(ConversationConfig(0)), uintptr(ConversationConfig(0))},
 		{"JSONResponse", unsafe.Sizeof(JSONResponse(0)), uintptr(JSONResponse(0))},
+		{"DecisionEngine", unsafe.Sizeof(DecisionEngine(0)), uintptr(DecisionEngine(0))},
+		{"DecisionQuestion", unsafe.Sizeof(DecisionQuestion(0)), uintptr(DecisionQuestion(0))},
+		{"DecisionOption", unsafe.Sizeof(DecisionOption(0)), uintptr(DecisionOption(0))},
+		{"DecisionRequest", unsafe.Sizeof(DecisionRequest(0)), uintptr(DecisionRequest(0))},
+		{"DecisionResponse", unsafe.Sizeof(DecisionResponse(0)), uintptr(DecisionResponse(0))},
 	}
 	for _, c := range checks {
 		t.Run(c.name, func(t *testing.T) {
