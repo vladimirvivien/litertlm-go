@@ -273,12 +273,12 @@ if errors.Is(err, litertlm.ErrUnimplemented) {
 }
 ```
 
-`WithToolChoice` requires LiteRT-LM C API `1.1+`; against C API `1.0.0`, the call fails cleanly with a `*CError` wrapping `ErrUnimplemented`. Official `v0.20.1` prebuilt binaries support `ToolChoiceAuto()`, while non-`"auto"` policies require a source build compiled with `--define=LITERT_LM_FST_CONSTRAINTS_DISABLED=1` (returning `ErrFailedPrecondition` otherwise). See [`examples/tool-choice/`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/tool-choice).
+`WithToolChoice` requires LiteRT-LM C API `1.1+`; against C API `1.0.0`, the call fails cleanly with a `*CError` wrapping `ErrUnimplemented`. Official `v0.20.1+` prebuilt binaries support `ToolChoiceAuto()`, while non-`"auto"` policies require a source build compiled with `--define=LITERT_LM_FST_CONSTRAINTS_DISABLED=1` (returning `ErrFailedPrecondition` otherwise). See [`examples/tool-choice/`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/tool-choice).
 
 ## See also
 
 - [Tutorial: Tool-Calling Agents & KV-Cache Branching](tutorial-tools-branching.md) — end-to-end walkthrough of `RegisterTool`, `ToolPolicy`, `ToolChoice`, and `Chat.Clone`.
-- [Examples Gallery](examples.md) — all 48 runnable repository examples.
+- [Examples Gallery](examples.md) — all 50 runnable repository examples.
 - [`examples/autotool/`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/autotool)
   — auto-dispatch with a typed handler.
 - [`examples/conversation/`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/conversation)

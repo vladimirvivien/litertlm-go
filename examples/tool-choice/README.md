@@ -9,7 +9,7 @@ Requires LiteRT-LM C API `1.1.0+` (`v0.20.1`). On C API `1.0.0` (`v0.19.1`)
 runtimes, `WithToolChoice` returns `litertlm.ErrUnimplemented`.
 
 > [!NOTE]
-> Official `v0.20.1` prebuilt binaries support `ToolChoiceAuto()`. Policies
+> Official `v0.20.1+` prebuilt binaries support `ToolChoiceAuto()`. Policies
 > other than `"auto"` (`ToolChoiceNone`, `ToolChoiceRequired`,
 > `ToolChoiceFunction`, `ToolChoiceAllowedTools`) require compiling LiteRT-LM
 > from source with `--define=LITERT_LM_FST_CONSTRAINTS_DISABLED=1`; against
@@ -19,7 +19,7 @@ runtimes, `WithToolChoice` returns `litertlm.ErrUnimplemented`.
 
 ```bash
 go run ./examples/tool-choice \
-    -get-lib v0.20.1 \
+    -get-lib v0.21.0 \
     -model /abs/path/to/model.litertlm
 ```
 

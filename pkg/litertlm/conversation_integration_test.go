@@ -12,9 +12,38 @@ import (
 	"github.com/vladimirvivien/litertlm-go/pkg/litertlm"
 )
 
+// requireLiveEnabled reports whether LITERTLM_TEST_REQUIRE_LIVE is enabled
+// ("1" or case-insensitive "true").
+func requireLiveEnabled() bool {
+	v := strings.TrimSpace(os.Getenv("LITERTLM_TEST_REQUIRE_LIVE"))
+	return v == "1" || strings.EqualFold(v, "true")
+}
+
+func TestRequireLiveEnabled(t *testing.T) {
+	for _, tc := range []struct {
+		val  string
+		want bool
+	}{
+		{"", false},
+		{"0", false},
+		{"false", false},
+		{"1", true},
+		{"true", true},
+		{"TRUE", true},
+	} {
+		t.Run("val="+tc.val, func(t *testing.T) {
+			t.Setenv("LITERTLM_TEST_REQUIRE_LIVE", tc.val)
+			if got := requireLiveEnabled(); got != tc.want {
+				t.Errorf("requireLiveEnabled(%q) = %v, want %v", tc.val, got, tc.want)
+			}
+		})
+	}
+}
+
 // requireTestModel returns lib-dir and model paths from
 // LITERTLM_TEST_LIB and LITERTLM_TEST_MODEL. Calls t.Skip when
-// testing.Short() is set or when either env var is empty.
+// testing.Short() is set or when either env var is empty (unless
+// LITERTLM_TEST_REQUIRE_LIVE is enabled, in which case it fails).
 // Integration tests that need a real engine call this once at entry.
 func requireTestModel(t *testing.T) (libDir, modelPath string) {
 	t.Helper()
@@ -24,6 +53,9 @@ func requireTestModel(t *testing.T) (libDir, modelPath string) {
 	libDir = os.Getenv("LITERTLM_TEST_LIB")
 	modelPath = os.Getenv("LITERTLM_TEST_MODEL")
 	if libDir == "" || modelPath == "" {
+		if requireLiveEnabled() {
+			t.Fatalf("LITERTLM_TEST_REQUIRE_LIVE is set, but LITERTLM_TEST_LIB (%q) or LITERTLM_TEST_MODEL (%q) is empty", libDir, modelPath)
+		}
 		t.Skip("integration test requires LITERTLM_TEST_LIB and LITERTLM_TEST_MODEL")
 	}
 	return libDir, modelPath

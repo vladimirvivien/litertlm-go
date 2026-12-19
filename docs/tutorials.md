@@ -50,4 +50,4 @@ Step-by-step walkthroughs help you move from a blank `go.mod` file to running re
 
 </div>
 
-Looking for a focused single-feature snippet rather than a full walkthrough? Visit the [Examples Gallery](examples.md) to browse all 48 runnable programs under `examples/`.
+Looking for a focused single-feature snippet rather than a full walkthrough? Visit the [Examples Gallery](examples.md) to browse all 50 runnable programs under `examples/`.

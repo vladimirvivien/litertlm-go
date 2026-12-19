@@ -253,7 +253,7 @@ text, err := client.GenerateMulti(ctx, []litertlm.Part{
 ## See also
 
 - [Tutorial: Your First Local LLM App in 5 Minutes](tutorial-first-app.md) — walkthrough of `FetchLib`, `FetchModel`, streaming, and benchmarks.
-- [Examples Gallery](examples.md) — all 48 runnable repository examples.
+- [Examples Gallery](examples.md) — all 50 runnable repository examples.
 - [Chat](chat.md) — multi-turn with system prompts and tools.
 - [Embeddings](embeddings.md) — standalone text, multimodal, and batch embeddings.
 - [Structured output](structured-output.md) — `GenerateData[T]` and `GenerateDataMulti[T]`.

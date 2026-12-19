@@ -19,7 +19,7 @@ func main() {
 	getModel := flag.String("get-model", "", "download model from Hugging Face or URL if set (e.g. litert-community/gemma3-1b-it-int4)")
 	prompt := flag.String("prompt", "Summarise Go's approach to concurrency in one paragraph.", "prompt text")
 	libPath := flag.String("lib", os.Getenv("LITERTLM_LIB"), "directory holding the GPU-capable LiteRT-LM shared library + GPU plugin .so/.dylib/.dll files (falls back to LITERTLM_LIB env)")
-	getLib := flag.String("get-lib", "", "download LiteRT-LM shared library version if set (e.g. v0.20.1)")
+	getLib := flag.String("get-lib", "", "download LiteRT-LM shared library version if set (e.g. v0.21.0)")
 	maxTokens := flag.Int("max", 1024, "max total tokens (prompt + output); must be >= the model's smallest prefill signature, typically 128")
 	flag.Parse()
 

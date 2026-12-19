@@ -9,22 +9,22 @@ hide:
 
 <div class="lrt-hero-badges">
   <span class="lrt-pill lrt-pill--coral">Go 1.26+</span>
-  <span class="lrt-pill lrt-pill--teal">LiteRT-LM C API 1.0–1.1</span>
-  <span class="lrt-pill lrt-pill--gold">Linux · macOS · Windows</span>
+  <span class="lrt-pill lrt-pill--teal">LiteRT-LM C API 1.0–1.2</span>
+  <span class="lrt-pill lrt-pill--gold">Linux · macOS · Windows (x64 & arm64)</span>
   <span class="lrt-pill lrt-pill--plum">No C Compiler Required</span>
 </div>
 
 <h1 class="lrt-hero-title">Run Local AI Models <span class="lrt-gradient-text">Right Inside Go</span></h1>
 
 <p class="lrt-hero-lead">
-  <code>litertlm-go</code> brings Google's LiteRT-LM inference runtime straight into your Go applications — streaming text, vision and audio understanding, multimodal embeddings, typed Go tool calling, and structured JSON with no sidecar server.
+  <code>litertlm-go</code> brings Google's LiteRT-LM inference runtime straight into your Go applications — streaming text, vision, audio, and video frames, multimodal embeddings, experimental decision scoring, typed Go tool calling, and structured JSON with no sidecar server.
 </p>
 
 <div class="lrt-hero-actions" markdown>
 
 [Get Started in 5 Minutes](getting-started.md){ .md-button .lrt-btn-primary }
 [Follow a Tutorial](tutorials.md){ .md-button .lrt-btn-secondary }
-[Browse 48 Examples](examples.md){ .md-button }
+[Browse 50 Examples](examples.md){ .md-button }
 
 </div>
 
@@ -140,31 +140,31 @@ Explore the full surface of `litertlm-go`, from one-line generation up to direct
 
     ---
 
-    Keep conversation history cleanly with system prompts, custom prompt templates, transcript seeding (`WithInitialMessages`), thinking budgets, and O(1) conversation branching (`Chat.Clone`).
+    Keep conversation history cleanly with system prompts, custom prompt templates, transcript seeding (`WithInitialMessages`), thinking budgets, `Chat.Benchmark()`, `FinishReason` / `ExecutorStats` metadata (`1.2+`), and O(1) conversation branching (`Chat.Clone`).
 
     [:octicons-arrow-right-24: Chat guide](chat.md)
 
--   :material-image-multiple:{ .lg .middle } __Vision & Audio Multimodal__
+-   :material-image-multiple:{ .lg .middle } __Vision, Audio & Video Frames__
 
     ---
 
-    Combine `Text`, `ImageFromFile`, and `AudioFromFile` parts in one-shot `GenerateMulti` calls or multi-turn `Chat.SendMulti` sessions with vision token budgets.
+    Combine `Text`, `ImageFromFile`, `AudioFromFile`, and `VideoFrames` parts in one-shot `GenerateMulti` calls or multi-turn `Chat.SendMulti` sessions with `WithAutoModalities()` and vision token budgets.
 
     [:octicons-arrow-right-24: Multimodal inputs](client.md#multimodal-inputs)
 
--   :material-vector-polyline:{ .lg .middle } __Multimodal Embeddings & Search__
+-   :material-vector-polyline:{ .lg .middle } __Embeddings & Decisions__
 
     ---
 
-    Vectorize text, images, and audio in one shared embedding space using `EmbeddingClient`, batch processing, overflow chunking, and Matryoshka dimension truncation.
+    Vectorize text, images, and audio with `EmbeddingClient` (overflow chunking, Matryoshka truncation), or score `noul`, `choice`, and `score` questions over shared text input with experimental `DecisionClient` / `Client.Decide` (`1.2+`).
 
-    [:octicons-arrow-right-24: Embeddings guide](embeddings.md)
+    [:octicons-arrow-right-24: Embeddings](embeddings.md) · [:octicons-arrow-right-24: Decisions](decisions.md)
 
 -   :material-wrench:{ .lg .middle } __Typed Go Tool Calling__
 
     ---
 
-    Reflect Go structs into JSON Schemas with `RegisterTool`, auto-dispatch multi-hop tool calls sequentially or concurrently, recover on transient tool errors, and enforce `ToolChoice` policies (`1.1+`).
+    Reflect Go structs into JSON Schemas with `NewTool` / `RegisterTool`, auto-dispatch multi-hop tool calls with serialized `WithToolObserver` hooks, recover on transient tool errors, and enforce `ToolChoice` policies (`1.1+`).
 
     [:octicons-arrow-right-24: Tools guide](tools.md)
 
@@ -180,7 +180,7 @@ Explore the full surface of `litertlm-go`, from one-line generation up to direct
 
     ---
 
-    Inspect `.litertlm` capabilities without booting an engine (`InspectModel`), tune CPU (XNNPACK / YNNPACK) or GPU (Metal / WebGPU / D3D12), enable speculative decoding, and capture AI Edge Debugger traces (`1.1+`).
+    Inspect `.litertlm` capabilities without booting an engine (`InspectModel`), bound waiting calls (`WithMaxQueueDepth`), tune CPU (XNNPACK / YNNPACK) or GPU (Metal / WebGPU / D3D12, `windows_arm64`), enable speculative decoding, and capture AI Edge Debugger traces (`1.1+`).
 
     [:octicons-arrow-right-24: Models & scaling](models.md)
 
@@ -202,8 +202,8 @@ Your Go binary loads the official LiteRT-LM shared library dynamically in-proces
 
 ```mermaid
 flowchart LR
-    App["Your Go Application"] --> HL["High-Level API: Client · Chat · EmbeddingClient · GenerateData"]
-    App --> LL["Low-Level API: Engine · Session · Conversation Handles"]
+    App["Your Go Application"] --> HL["High-Level API: Client · Chat · EmbeddingClient · DecisionClient · GenerateData"]
+    App --> LL["Low-Level API: Engine · Session · Conversation · DecisionEngine Handles"]
     HL --> Bind["In-Process FFI Layer: purego + jupiterrider/ffi"]
     LL --> Bind
     Bind --> Lib["Official LiteRT-LM Shared Library: liblitert-lm (v0.19.1+)"]
@@ -239,9 +239,9 @@ Ready to write code or browse real programs? Jump straight to the path that matc
 
     ---
 
-    Browse all 48 runnable CLI examples organized by task with one-command `go run` invocations.
+    Browse all 50 runnable CLI examples organized by task with one-command `go run` invocations.
 
-    [:octicons-arrow-right-24: Explore 48 examples](examples.md)
+    [:octicons-arrow-right-24: Explore 50 examples](examples.md)
 
 -   :material-chip:{ .lg .middle } __Sizing RAM, VRAM & Models?__
 

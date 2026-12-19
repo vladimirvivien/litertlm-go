@@ -2,7 +2,7 @@
 
 !!! tip "Prefer a guided walkthrough?"
 
-    Follow [Your First Local LLM App in 5 Minutes](tutorial-first-app.md) for a step-by-step tutorial with capability inspection and benchmarks, or jump straight to the [Examples Gallery](examples.md) to browse all 48 runnable CLI programs.
+    Follow [Your First Local LLM App in 5 Minutes](tutorial-first-app.md) for a step-by-step tutorial with capability inspection and benchmarks, or jump straight to the [Examples Gallery](examples.md) to browse all 50 runnable CLI programs.
 
 `litertlm-go` supports two setup workflows:
 1. **Fully Programmatic Setup (Recommended):** Automatically downloads and caches both the native C libraries and the model artifact in Go without manual setup steps.
@@ -218,11 +218,12 @@ See [`examples/capabilities/`](https://github.com/vladimirvivien/litertlm-go/tre
 ## Next Steps
 
 * **Hands-on walkthroughs** → [Tutorials Overview](tutorials.md)
-* **All 48 runnable examples** → [Examples Gallery](examples.md)
+* **All 50 runnable examples** → [Examples Gallery](examples.md)
 * **Client options & configuration** → [Client Guide](client.md)
 * **Multi-turn chat & conversations** → [Chat Guide](chat.md)
 * **Automated tool and function calling** → [Tools Guide](tools.md)
 * **Multimodal embeddings & search** → [Embeddings Guide](embeddings.md)
+* **Experimental probabilistic decisions** → [Decisions Guide](decisions.md)
 * **Structured JSON decoding** → [Structured Output Guide](structured-output.md)
 * **Model scaling and memory sizing** → [Supported Models](models.md)
 * **Low-level C-API control** → [Low-Level API](low-level.md)

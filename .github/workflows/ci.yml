@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -50,3 +51,74 @@ jobs:
         uses: golangci/golangci-lint-action@v9
         with:
           version: v2.13
+
+  cross-compile:
+    name: cross-compile (arm64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: 'go.mod'
+
+      - name: build windows/linux/darwin arm64
+        env:
+          CGO_ENABLED: '0'
+          GOARCH: arm64
+        run: |
+          for os in windows linux darwin; do
+            echo "Building ${os}/arm64..."
+            GOOS="$os" go build ./pkg/...
+          done
+
+  integration:
+    name: live E2E (${{ matrix.os }})
+    timeout-minutes: 25
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: 'go.mod'
+
+      - name: Cache LiteRT-LM shared library
+        uses: actions/cache@v4
+        with:
+          path: ~/litertlm-ci-cache/lib
+          key: litertlm-lib-v0.21.0-${{ runner.os }}-${{ runner.arch }}-v1
+
+      - name: Cache public micro-models
+        uses: actions/cache@v4
+        with:
+          path: ~/litertlm-ci-cache/models
+          key: litertlm-models-mnn03b-emb270m-v1
+
+      - name: Provision library and micro-models
+        run: go run ./internal/cifetch
+
+      - name: Run live E2E tests (Unix)
+        if: runner.os != 'Windows'
+        env:
+          LLVM_PROFILE_FILE: /dev/null
+          LITERTLM_TEST_REQUIRE_LIVE: '1'
+          LITERTLM_TEST_BACKEND: cpu
+        run: go test -p 1 -race -v -timeout 15m ./pkg/litertlm
+
+      - name: Run live E2E tests (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          LLVM_PROFILE_FILE: NUL
+          LITERTLM_TEST_REQUIRE_LIVE: '1'
+          LITERTLM_TEST_BACKEND: cpu
+        run: |
+          if (-not (Get-Command gcc -ErrorAction SilentlyContinue) -and (Test-Path "C:\msys64\mingw64\bin")) {
+            $env:PATH = "C:\msys64\mingw64\bin;$env:PATH"
+          }
+          go test -p 1 -race -v -timeout 15m ./pkg/litertlm

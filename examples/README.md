@@ -5,7 +5,7 @@ Every example supports both local paths and automated downloads:
 
 ```bash
 # Automated provisioning (downloads libraries and model directly):
-go run ./examples/<name> -get-lib v0.19.1 -get-model litert-community/gemma3-1b-it-int4
+go run ./examples/<name> -get-lib v0.21.0 -get-model litert-community/gemma3-1b-it-int4
 
 # Or using pre-existing local paths / environment variables:
 LITERTLM_LIB=/abs/path/to/dist/lib \
@@ -15,7 +15,7 @@ go run ./examples/<name> [-backend cpu|gpu]
 
 ### Common Flags
 
-* `-get-lib <version>`: Automatically download and cache LiteRT-LM shared libraries (e.g. `v0.19.1`).
+* `-get-lib <version>`: Automatically download and cache LiteRT-LM shared libraries (e.g. `v0.21.0`).
 * `-get-model <id/url>`: Automatically download and cache a `.litertlm` model from Hugging Face or direct URL (e.g. `litert-community/gemma3-1b-it-int4`).
 * `-model <path>`: Path to a local `.litertlm` model file (falls back to `LITERTLM_MODEL` env).
 * `-lib <path>`: Path to the LiteRT-LM shared library directory (falls back to `LITERTLM_LIB` env).

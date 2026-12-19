@@ -224,12 +224,15 @@ func TestLive_Phase3a_EmbeddingClientEndToEnd(t *testing.T) {
 		t.Skip("integration test skipped in -short mode")
 	}
 	embedModel := os.Getenv("LITERTLM_TEST_EMBED_MODEL")
-	if embedModel == "" {
-		t.Skip("LITERTLM_TEST_EMBED_MODEL not set; skipping end-to-end embedding inference")
-	}
 	libDir := os.Getenv("LITERTLM_TEST_LIB")
 	if libDir == "" {
 		libDir = os.Getenv("LITERTLM_LIB")
+	}
+	if embedModel == "" || libDir == "" {
+		if requireLiveEnabled() {
+			t.Fatalf("LITERTLM_TEST_REQUIRE_LIVE is set, but LITERTLM_TEST_LIB (%q) or LITERTLM_TEST_EMBED_MODEL (%q) is empty", libDir, embedModel)
+		}
+		t.Skip("LITERTLM_TEST_EMBED_MODEL not set; skipping end-to-end embedding inference")
 	}
 
 	litertlm.SetMinLogLevel(litertlm.LogQuiet)

@@ -24,8 +24,14 @@ test:
 # both skip them.
 #
 # To run them, leave -short off and set:
-#   LITERTLM_TEST_LIB   = staging dir holding the C-API DLLs
-#   LITERTLM_TEST_MODEL = absolute path to a .litertlm file
+#   LITERTLM_TEST_LIB          = staging dir holding the C-API shared libraries
+#   LITERTLM_TEST_MODEL        = absolute path to an LLM .litertlm file
+#   LITERTLM_TEST_EMBED_MODEL  = absolute path to an embedding .litertlm file
+#   LITERTLM_TEST_VIDEO_MODEL  = optional path to a video-capable .litertlm file
+#   LITERTLM_TEST_MODELS_DIR   = optional dir of .litertlm files for TestModelMatrix
+#   LITERTLM_TEST_BACKEND      = optional backend selector ("cpu" | "gpu")
+#   LITERTLM_TEST_REQUIRE_LIVE = set to "1" to fail instead of skip when required
+#                                live test env vars are unset
 
 # Requires golangci-lint on $PATH:
 #   go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest

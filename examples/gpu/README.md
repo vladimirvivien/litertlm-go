@@ -15,7 +15,7 @@ prefill / decode throughput), see
 
 ## Prerequisites
 
-1. LiteRT-LM shared library staged in `LITERTLM_LIB` (or fetched with `-get-lib v0.20.1`):
+1. LiteRT-LM shared library staged in `LITERTLM_LIB` (or fetched with `-get-lib v0.21.0`):
 
    - Linux: `liblitert-lm.so`
    - macOS: `liblitert-lm.dylib`
@@ -27,7 +27,7 @@ prefill / decode throughput), see
 
 ```bash
 go run ./examples/gpu \
-    -get-lib v0.20.1 \
+    -get-lib v0.21.0 \
     -model /abs/path/to/gemma-4-E2B-it.litertlm
 ```
 
@@ -43,7 +43,7 @@ LITERTLM_LIB=/abs/path/to/lib \
 | ------------ | ------------------------------------------------------------ |
 | `-model`     | `$LITERTLM_MODEL` (required unless `-get-model` is set)      |
 | `-get-model` | `""` (Hugging Face repo/shorthand or URL)                    |
-| `-get-lib`   | `""` (e.g. `v0.20.1`)                                        |
+| `-get-lib`   | `""` (e.g. `v0.21.0`)                                        |
 | `-lib`       | `$LITERTLM_LIB`                                              |
 | `-prompt`    | `"Summarise Go's approach to concurrency in one paragraph."` |
 | `-max`       | `1024`                                                       |

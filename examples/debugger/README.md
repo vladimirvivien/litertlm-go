@@ -11,13 +11,13 @@ Enabling the debugger via `WithDebuggerEnabled(true)` requires a LiteRT-LM C API
 
 ```bash
 go run ./examples/debugger \
-  -get-lib v0.20.1 \
+  -get-lib v0.21.0 \
   -get-model litert-community/gemma3-1b-it-int4 \
   -cache-dir /tmp/litertlm-debug-cache
 ```
 
-Enable debugger tracing on a `v0.20.1` (`1.1.0`) library:
+Enable debugger tracing on a `v0.21.0` (`1.2.0`) library:
 
 ```bash
-go run ./examples/debugger -get-lib v0.20.1 -enable-debugger -cache-dir /tmp/litertlm-debug-cache
+go run ./examples/debugger -get-lib v0.21.0 -enable-debugger -cache-dir /tmp/litertlm-debug-cache
 ```
