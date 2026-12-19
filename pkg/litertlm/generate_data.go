@@ -70,6 +70,14 @@ func GenerateDataMulti[T any](ctx context.Context, c *Client, parts []Part, opts
 	if cfg.hasPendingMessage {
 		return nil, fmt.Errorf("litertlm: GenerateDataMulti: WithHasPendingMessage is only supported on Chat: %w", ErrInvalidArgument)
 	}
+	if cerr := ctx.Err(); cerr != nil {
+		return nil, cerr
+	}
+	release, err := c.acquireGate(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	augmentedParts := injectSchema(parts, formatSchemaInstruction(cfg.schemaInstruction, shape))
 
 	var lastErr error
@@ -120,7 +128,7 @@ func tryCaptureToolSilent[T any](ctx context.Context, c *Client, parts []Part, o
 	var captured *T
 	callCtx := context.WithValue(ctx, captureKey[T]{}, &captured)
 
-	chat, err := c.NewChat(callCtx, WithTool(tool), WithMaxToolHops(1))
+	chat, err := c.newChatUngated(callCtx, WithTool(tool), WithMaxToolHops(1))
 	if err != nil {
 		return nil
 	}
@@ -139,7 +147,7 @@ func tryCaptureToolSilent[T any](ctx context.Context, c *Client, parts []Part, o
 func generateDataPromptEngineered[T any](
 	ctx context.Context, c *Client, t reflect.Type, augmentedParts []Part, cfg runtimeConfig, attempt int,
 ) (*T, error) {
-	text, err := c.generateMulti(ctx, augmentedParts, cfg)
+	text, _, err := c.runConversationUngated(ctx, augmentedParts, cfg)
 	if err != nil {
 		return nil, &GenerateDataError{
 			Phase:    "generate",

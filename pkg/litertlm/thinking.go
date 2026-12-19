@@ -1,8 +1,17 @@
 package litertlm
 
+// ThinkingBudgetUnlimited disables the per-turn reasoning token cap when
+// passed as ThinkingConfig.TokenBudget.
+const ThinkingBudgetUnlimited = -1
+
 // ThinkingConfig configures model reasoning/thinking generation. Zero
-// TokenBudget preserves the C-side unlimited (-1) budget default; pass -1 or a
-// positive integer to set the reasoning token limit explicitly.
+// TokenBudget preserves the C-side unlimited (-1) budget default; pass
+// ThinkingBudgetUnlimited (-1) or a positive integer to set the reasoning
+// token limit explicitly.
+//
+// Reasoning tokens count against WithMaxOutputTokens (and the engine's
+// WithMaxTokens). Size WithMaxOutputTokens >= TokenBudget + expectedAnswerTokens
+// so reasoning does not exhaust the output budget before visible answer text.
 type ThinkingConfig struct {
 	Enabled     bool
 	TokenBudget int

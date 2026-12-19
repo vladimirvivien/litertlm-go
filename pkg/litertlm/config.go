@@ -17,6 +17,8 @@ type jsonModelConfig struct {
 	Backend                     *string  `json:"backend,omitempty"`
 	VisionBackend               *string  `json:"vision_backend,omitempty"`
 	AudioBackend                *string  `json:"audio_backend,omitempty"`
+	AutoModalities              *bool    `json:"auto_modalities,omitempty"`
+	MaxQueueDepth               *int     `json:"max_queue_depth,omitempty"`
 	MaxTokens                   *int     `json:"max_tokens,omitempty"`
 	CacheDir                    *string  `json:"cache_dir,omitempty"`
 	ActivationDataType          *int     `json:"activation_data_type,omitempty"`
@@ -106,6 +108,12 @@ func (c *clientConfig) applyModelConfig(mc *jsonModelConfig) error {
 	}
 	if mc.AudioBackend != nil {
 		WithAudioBackend(*mc.AudioBackend)(c)
+	}
+	if mc.AutoModalities != nil {
+		c.autoModalities = *mc.AutoModalities
+	}
+	if mc.MaxQueueDepth != nil {
+		c.maxQueueDepth = mc.MaxQueueDepth
 	}
 	if mc.MaxTokens != nil {
 		c.maxTokens = *mc.MaxTokens

@@ -21,6 +21,50 @@ type Benchmark struct {
 	DecodeTokensPerSec  []float64
 }
 
+// TotalPrefillTokens returns the sum of prefill token counts across all
+// recorded turns, or 0 when b is nil.
+func (b *Benchmark) TotalPrefillTokens() int {
+	if b == nil {
+		return 0
+	}
+	total := 0
+	for _, n := range b.PrefillTokenCounts {
+		total += n
+	}
+	return total
+}
+
+// TotalDecodeTokens returns the sum of decode token counts across all
+// recorded turns, or 0 when b is nil.
+func (b *Benchmark) TotalDecodeTokens() int {
+	if b == nil {
+		return 0
+	}
+	total := 0
+	for _, n := range b.DecodeTokenCounts {
+		total += n
+	}
+	return total
+}
+
+// LastPrefillTokensPerSec returns the most recent turn's prefill throughput,
+// or 0 when b is nil or no prefill turns were recorded.
+func (b *Benchmark) LastPrefillTokensPerSec() float64 {
+	if b == nil || len(b.PrefillTokensPerSec) == 0 {
+		return 0
+	}
+	return b.PrefillTokensPerSec[len(b.PrefillTokensPerSec)-1]
+}
+
+// LastDecodeTokensPerSec returns the most recent turn's decode throughput,
+// or 0 when b is nil or no decode turns were recorded.
+func (b *Benchmark) LastDecodeTokensPerSec() float64 {
+	if b == nil || len(b.DecodeTokensPerSec) == 0 {
+		return 0
+	}
+	return b.DecodeTokensPerSec[len(b.DecodeTokensPerSec)-1]
+}
+
 // Snapshot walks b's getters and returns a pure-Go copy.
 // Caller still owns b and must Delete() it. Returns nil for the
 // zero handle.

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -28,9 +29,13 @@ type Client struct {
 	cfg      clientConfig
 	settings EngineSettings
 	engine   Engine
+	gate     *boundedGate
 
 	mu     sync.RWMutex
 	closed bool
+
+	capsMu sync.Mutex
+	caps   *ModelCapabilities
 
 	toolsMu      sync.Mutex
 	tools        map[string]ToolDefinition       // populated by RegisterTool & capture tools
@@ -79,6 +84,10 @@ func validateClientConfig(cfg *clientConfig) error {
 		}
 	}
 	switch {
+	case cfg.maxQueueDepth != nil && *cfg.maxQueueDepth < 0:
+		return fmt.Errorf("litertlm: New: %w: WithMaxQueueDepth must be >= 0 (got %d)", ErrInvalidArgument, *cfg.maxQueueDepth)
+	case needsAutoModalities(cfg) && cfg.modelPath == "":
+		return fmt.Errorf("litertlm: New: %w: WithAutoModalities / \"auto\" modality backend requires a file path model source", ErrInvalidArgument)
 	case cfg.visionDispatchLibDir != "":
 		return fmt.Errorf("litertlm: New: %w: WithVisionDispatchLibDir is only supported by NewEmbeddingClient", ErrInvalidArgument)
 	case cfg.audioDispatchLibDir != "":
@@ -93,15 +102,17 @@ func validateClientConfig(cfg *clientConfig) error {
 
 func buildClient(cfg clientConfig) (*Client, error) {
 	cAPIBackend := translateBackend(cfg.backend)
-	cAPIVision := translateBackendPtr(cfg.visionBackend)
-	cAPIAudio := translateBackendPtr(cfg.audioBackend)
 
 	if err := Load(cfg.libPath, cAPIBackend, cfg.libName); err != nil {
 		return nil, fmt.Errorf("litertlm: New: %w", err)
 	}
 
+	cAPIVision, cAPIAudio, caps, err := resolveClientModalities(&cfg, cAPIBackend)
+	if err != nil {
+		return nil, fmt.Errorf("litertlm: New: %w", err)
+	}
+
 	var settings EngineSettings
-	var err error
 	if cfg.modelFD != nil {
 		settings, err = NewEngineSettingsFromFD(*cfg.modelFD, cAPIBackend, cAPIVision, cAPIAudio)
 	} else {
@@ -125,6 +136,8 @@ func buildClient(cfg clientConfig) (*Client, error) {
 		cfg:      cfg,
 		settings: settings,
 		engine:   engine,
+		gate:     newBoundedGate(cfg.maxQueueDepth),
+		caps:     caps,
 	}, nil
 }
 
@@ -278,6 +291,13 @@ func (c *Client) Close() error {
 	return nil
 }
 
+func (c *Client) acquireGate(ctx context.Context) (func(), error) {
+	if c == nil {
+		return func() {}, nil
+	}
+	return c.gate.acquire(ctx)
+}
+
 func (c *Client) withEngine(fn func(Engine) error) error {
 	if c == nil {
 		return fmt.Errorf("litertlm: Client is nil")
@@ -338,12 +358,24 @@ func (c *Client) TokenLength(text string) (int, error) {
 	return n, nil
 }
 
-// Capabilities queries the model capabilities and metadata of the client's model file.
+// Capabilities returns a defensive copy of the model capabilities and metadata
+// for the client's model file. The snapshot is cached on the client (populated
+// at open time when WithAutoModalities or "auto" modality backends are used,
+// or lazily on the first Capabilities call).
 func (c *Client) Capabilities() (*ModelCapabilities, error) {
 	if c == nil || c.cfg.modelPath == "" {
 		return nil, fmt.Errorf("litertlm: capabilities inspection requires a file path model source")
 	}
-	return InspectModel(c.cfg.modelPath)
+	c.capsMu.Lock()
+	defer c.capsMu.Unlock()
+	if c.caps == nil {
+		caps, err := InspectModel(c.cfg.modelPath)
+		if err != nil {
+			return nil, err
+		}
+		c.caps = caps
+	}
+	return c.caps.Clone(), nil
 }
 
 func resolveRuntimeConfig(opts []RuntimeOption) runtimeConfig {
@@ -385,4 +417,82 @@ func translateBackendPtr(b *string) *string {
 		return nil
 	}
 	return new(translateBackend(*b))
+}
+
+func effectiveModalityBackend(explicit *string, explicitSet, auto bool) (backend *string, isAuto bool) {
+	if explicitSet {
+		if explicit == nil {
+			return nil, false
+		}
+		if strings.EqualFold(*explicit, "auto") {
+			return nil, true
+		}
+		return explicit, false
+	}
+	if auto {
+		return nil, true
+	}
+	return nil, false
+}
+
+func needsAutoModalities(cfg *clientConfig) bool {
+	_, visionAuto := effectiveModalityBackend(cfg.visionBackend, cfg.visionBackendSet, cfg.autoModalities)
+	_, audioAuto := effectiveModalityBackend(cfg.audioBackend, cfg.audioBackendSet, cfg.autoModalities)
+	return visionAuto || audioAuto
+}
+
+func backendTypeString(bt BackendType) string {
+	switch bt {
+	case BackendTypeCPU:
+		return "cpu"
+	case BackendTypeGPU:
+		return "gpu"
+	case BackendTypeNPU:
+		return "npu"
+	default:
+		return ""
+	}
+}
+
+func resolveAutoModalityBackend(caps *ModelCapabilities, m Modality, mainBackend string) *string {
+	if caps == nil || !caps.SupportsModality(m) {
+		return nil
+	}
+	supported := caps.ModalityBackends[m]
+	want := translateBackend(mainBackend)
+	if want != "" {
+		for _, bt := range supported {
+			if backendTypeString(bt) == want {
+				return new(want)
+			}
+		}
+	}
+	if len(supported) == 0 || slices.Contains(supported, BackendTypeCPU) {
+		return new("cpu")
+	}
+	if s := backendTypeString(supported[0]); s != "" {
+		return new(s)
+	}
+	return new("cpu")
+}
+
+func resolveClientModalities(cfg *clientConfig, cAPIBackend string) (vision, audio *string, caps *ModelCapabilities, err error) {
+	visionRaw, visionAuto := effectiveModalityBackend(cfg.visionBackend, cfg.visionBackendSet, cfg.autoModalities)
+	audioRaw, audioAuto := effectiveModalityBackend(cfg.audioBackend, cfg.audioBackendSet, cfg.autoModalities)
+	vision = translateBackendPtr(visionRaw)
+	audio = translateBackendPtr(audioRaw)
+	if !visionAuto && !audioAuto {
+		return vision, audio, nil, nil
+	}
+	caps, err = inspectModelLoaded(cfg.modelPath)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if visionAuto {
+		vision = resolveAutoModalityBackend(caps, ModalityVision, cAPIBackend)
+	}
+	if audioAuto {
+		audio = resolveAutoModalityBackend(caps, ModalityAudio, cAPIBackend)
+	}
+	return vision, audio, caps, nil
 }

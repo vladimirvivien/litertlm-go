@@ -40,6 +40,7 @@ Chat configuration:
 | `WithExtraContext(json)`                | Adds optional extra context (in JSON format) to the conversation preface. |
 | `WithFilterChannelContentFromKVCache(on)` | Excludes model reasoning-channel tokens from the KV cache to conserve cache space. |
 | `WithMaxToolHops(n)`                    | Caps the auto-dispatch tool execution loop iterations (defaults to 5). |
+| `WithToolObserver(fn)`                  | Registers a callback receiving serialized `ToolEvent` lifecycle transitions (`ToolEventCall` / `ToolEventResult`) across sequential or parallel dispatch. |
 
 ## `Send(ctx, message)` and `Reply`
 
@@ -177,11 +178,12 @@ reply, err := chat.Send(ctx, "Write a long story",
 )
 ```
 
-`WithTurnThinking(cfg)` toggles reasoning or adjusts the thinking token budget on a single turn. Pass `TokenBudget: 0` to keep the C-side unlimited (`-1`) default, or pass a positive budget:
+`WithTurnThinking(cfg)` toggles reasoning or adjusts the thinking token budget on a single turn. Pass `TokenBudget: 0` or `litertlm.ThinkingBudgetUnlimited` (`-1`) for an uncapped reasoning budget, or pass a positive budget. Because reasoning tokens count against `WithMaxOutputTokens`, size `WithMaxOutputTokens >= thinkingBudget + expectedAnswerTokens`:
 
 ```go
 reply, err := chat.Send(ctx, "Compare merge sort and quicksort.",
     litertlm.WithTurnThinking(litertlm.ThinkingConfig{Enabled: true, TokenBudget: 256}),
+    litertlm.WithMaxOutputTokens(512),
 )
 ```
 
@@ -262,10 +264,10 @@ fmt.Println(rendered)
 
 Two flavors of tool attach to a `Chat` via `WithTool`:
 
-| Flavor        | Constructor    | Dispatch                                             |
-|---------------|----------------|------------------------------------------------------|
-| `RawTool`     | `NewRawTool`   | Manual — `Reply.ToolCalls()` + `Chat.SendToolResult` |
-| `ManagedTool` | `RegisterTool` | Framework dispatches the typed handler               |
+| Flavor        | Constructor             | Dispatch                                             |
+|---------------|-------------------------|------------------------------------------------------|
+| `RawTool`     | `NewRawTool`            | Manual — `Reply.ToolCalls()` + `Chat.SendToolResult` |
+| `ManagedTool` | `NewTool` / `RegisterTool` | Framework dispatches the typed handler            |
 
 Both satisfy `ToolDefinition` and may be mixed in the same call:
 
@@ -347,9 +349,21 @@ chat against the engine's max-token budget.
 n, err := chat.TokenCount() // tokens in the KV cache
 ```
 
-It does not require `WithBenchmarkEnabled`. For a per-turn prefill /
-decode breakdown and reported KV-cache capacity (`MaxNumTokens`), read
-`Conversation.BenchmarkInfo()` instead (requires `WithBenchmarkEnabled()`).
+It does not require `WithBenchmarkEnabled`. For cumulative prefill / decode metrics (including `InitToFirstToken` on C API `1.2.0+`), call `chat.Benchmark()` when the parent `Client` was created with `WithBenchmarkEnabled()`:
+
+```go
+b, err := chat.Benchmark()
+if err != nil {
+    return err
+}
+if b != nil {
+    fmt.Printf("prefill=%d decode=%d last=%.1f tok/s initToFirst=%v\n",
+        b.TotalPrefillTokens(), b.TotalDecodeTokens(),
+        b.LastDecodeTokensPerSec(), b.InitToFirstToken)
+}
+```
+
+`chat.Benchmark()` returns `(nil, nil)` when benchmarking is disabled and manages the native `BenchmarkInfo` handle internally. `*Benchmark` also provides nil-safe `TotalPrefillTokens()`, `TotalDecodeTokens()`, `LastPrefillTokensPerSec()`, and `LastDecodeTokensPerSec()`.
 
 ## See also
 

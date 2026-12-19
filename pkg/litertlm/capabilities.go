@@ -3,6 +3,7 @@ package litertlm
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"runtime"
 	"slices"
 	"unsafe"
@@ -14,26 +15,53 @@ import (
 // from a .litertlm model file without loading full weight tensors or allocating
 // KV caches.
 type ModelCapabilities struct {
-	Path                        string                     `json:"path,omitempty"`
-	ModelType                   ModelType                  `json:"model_type"`
-	MinRuntimeVersion           string                     `json:"min_runtime_version,omitempty"`
-	SupportsSpeculativeDecoding bool                       `json:"supports_speculative_decoding"`
-	SupportsThinking            bool                       `json:"supports_thinking"`
-	SupportsFunctionCalling     bool                       `json:"supports_function_calling"`
-	DefaultSampler              SamplerType                `json:"default_sampler"`
-	DefaultTemperature          float32                    `json:"default_temperature"`
-	DefaultTopK                 int                        `json:"default_top_k"`
-	DefaultTopP                 float32                    `json:"default_top_p"`
-	MaxContextTokens            int                        `json:"max_context_tokens,omitempty"`
-	IsDynamicContext            bool                       `json:"is_dynamic_context"`
-	MaxVisionTokenBudget        int                        `json:"max_vision_token_budget"`
-	VisionSignatureLengths      []int                      `json:"vision_signature_lengths,omitempty"`
-	EmbeddingDimension          int                        `json:"embedding_dimension,omitempty"`
-	EmbeddingSignatureLengths   []int                      `json:"embedding_signature_lengths,omitempty"`
-	SupportedModalities         []Modality                 `json:"supported_modalities"`
-	ModalityBackends            map[Modality][]BackendType `json:"modality_backends,omitempty"`
-	ModalityNPUBrand            map[Modality]NPUBrand      `json:"modality_npu_brand,omitempty"`
-	ModalitySoCName             map[Modality]string        `json:"modality_soc_name,omitempty"`
+	Path                        string    `json:"path,omitempty"`
+	ModelType                   ModelType `json:"model_type"`
+	MinRuntimeVersion           string    `json:"min_runtime_version,omitempty"`
+	SupportsSpeculativeDecoding bool      `json:"supports_speculative_decoding"`
+	// SupportsThinking reads the bundle's raw LlmMetadata protobuf scalar bool.
+	// true guarantees the model declared thinking support; false may reflect
+	// omitted metadata in community .litertlm files rather than runtime inability.
+	SupportsThinking bool `json:"supports_thinking"`
+	// SupportsFunctionCalling reads the bundle's raw LlmMetadata protobuf scalar
+	// bool. true guarantees the model declared function-calling support; false
+	// may reflect omitted metadata in community .litertlm files rather than
+	// runtime inability.
+	SupportsFunctionCalling   bool                       `json:"supports_function_calling"`
+	DefaultSampler            SamplerType                `json:"default_sampler"`
+	DefaultTemperature        float32                    `json:"default_temperature"`
+	DefaultTopK               int                        `json:"default_top_k"`
+	DefaultTopP               float32                    `json:"default_top_p"`
+	MaxContextTokens          int                        `json:"max_context_tokens,omitempty"`
+	IsDynamicContext          bool                       `json:"is_dynamic_context"`
+	MaxVisionTokenBudget      int                        `json:"max_vision_token_budget"`
+	VisionSignatureLengths    []int                      `json:"vision_signature_lengths,omitempty"`
+	EmbeddingDimension        int                        `json:"embedding_dimension,omitempty"`
+	EmbeddingSignatureLengths []int                      `json:"embedding_signature_lengths,omitempty"`
+	SupportedModalities       []Modality                 `json:"supported_modalities"`
+	ModalityBackends          map[Modality][]BackendType `json:"modality_backends,omitempty"`
+	ModalityNPUBrand          map[Modality]NPUBrand      `json:"modality_npu_brand,omitempty"`
+	ModalitySoCName           map[Modality]string        `json:"modality_soc_name,omitempty"`
+}
+
+// Clone returns a defensive deep copy of c, or nil when c is nil.
+func (c *ModelCapabilities) Clone() *ModelCapabilities {
+	if c == nil {
+		return nil
+	}
+	cp := *c
+	cp.VisionSignatureLengths = slices.Clone(c.VisionSignatureLengths)
+	cp.EmbeddingSignatureLengths = slices.Clone(c.EmbeddingSignatureLengths)
+	cp.SupportedModalities = slices.Clone(c.SupportedModalities)
+	if c.ModalityBackends != nil {
+		cp.ModalityBackends = make(map[Modality][]BackendType, len(c.ModalityBackends))
+		for m, backends := range c.ModalityBackends {
+			cp.ModalityBackends[m] = slices.Clone(backends)
+		}
+	}
+	cp.ModalityNPUBrand = maps.Clone(c.ModalityNPUBrand)
+	cp.ModalitySoCName = maps.Clone(c.ModalitySoCName)
+	return &cp
 }
 
 // SupportsModality reports whether the model supports the specified input modality.
@@ -90,6 +118,10 @@ func InspectModel(path string) (*ModelCapabilities, error) {
 	if err := Load("", "", ""); err != nil {
 		return nil, fmt.Errorf("litertlm: load library for InspectModel: %w", err)
 	}
+	return inspectModelLoaded(path)
+}
+
+func inspectModelLoaded(path string) (*ModelCapabilities, error) {
 	handle, err := OpenLoadedFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("litertlm: inspect model %q: %w", path, err)
@@ -107,12 +139,17 @@ func (f LoadedFile) HasSpeculativeDecodingSupport() bool {
 	return getHandleBool(f, loadedFileHasSpeculativeDecodingSupportFunc, "loaded_file_has_speculative_decoding_support")
 }
 
-// SupportsThinking reports whether the model has thinking / reasoning support.
+// SupportsThinking reports whether bundle LlmMetadata declares thinking /
+// reasoning support. true guarantees declared support; false may reflect
+// omitted metadata in community .litertlm files rather than runtime inability.
 func (f LoadedFile) SupportsThinking() bool {
 	return getHandleBool(f, loadedFileSupportsThinkingFunc, "loaded_file_supports_thinking")
 }
 
-// SupportsFunctionCalling reports whether the model supports function calling / tool use.
+// SupportsFunctionCalling reports whether bundle LlmMetadata declares function
+// calling / tool use support. true guarantees declared support; false may
+// reflect omitted metadata in community .litertlm files rather than runtime
+// inability.
 func (f LoadedFile) SupportsFunctionCalling() bool {
 	return getHandleBool(f, loadedFileSupportsFunctionCallingFunc, "loaded_file_supports_function_calling")
 }

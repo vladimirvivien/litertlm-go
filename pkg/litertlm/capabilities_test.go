@@ -186,3 +186,50 @@ func TestInspectModel_Integration(t *testing.T) {
 		t.Errorf("clientCaps.Path = %q, want %q", clientCaps.Path, modelPath)
 	}
 }
+
+func TestModelCapabilities_Clone(t *testing.T) {
+	var nilCaps *litertlm.ModelCapabilities
+	if nilCaps.Clone() != nil {
+		t.Error("nil ModelCapabilities.Clone() should return nil")
+	}
+
+	orig := &litertlm.ModelCapabilities{
+		Path:                      "model.litertlm",
+		VisionSignatureLengths:    []int{256, 512},
+		EmbeddingSignatureLengths: []int{128, 256},
+		SupportedModalities:       []litertlm.Modality{litertlm.ModalityText, litertlm.ModalityVision},
+		ModalityBackends: map[litertlm.Modality][]litertlm.BackendType{
+			litertlm.ModalityVision: {litertlm.BackendTypeCPU, litertlm.BackendTypeGPU},
+		},
+		ModalityNPUBrand: map[litertlm.Modality]litertlm.NPUBrand{
+			litertlm.ModalityText: litertlm.NPUBrandQualcomm,
+		},
+		ModalitySoCName: map[litertlm.Modality]string{
+			litertlm.ModalityText: "snapdragon",
+		},
+	}
+
+	cp := orig.Clone()
+	cp.VisionSignatureLengths[0] = 999
+	cp.EmbeddingSignatureLengths[0] = 999
+	cp.SupportedModalities[0] = litertlm.ModalityAudio
+	cp.ModalityBackends[litertlm.ModalityVision][0] = litertlm.BackendTypeNPU
+	cp.ModalityNPUBrand[litertlm.ModalityText] = litertlm.NPUBrandMediaTek
+	cp.ModalitySoCName[litertlm.ModalityText] = "other"
+
+	if orig.VisionSignatureLengths[0] != 256 || orig.EmbeddingSignatureLengths[0] != 128 {
+		t.Errorf("signature slices aliased: %+v", orig)
+	}
+	if orig.SupportedModalities[0] != litertlm.ModalityText {
+		t.Errorf("SupportedModalities aliased: %+v", orig.SupportedModalities)
+	}
+	if orig.ModalityBackends[litertlm.ModalityVision][0] != litertlm.BackendTypeCPU {
+		t.Errorf("ModalityBackends aliased: %+v", orig.ModalityBackends)
+	}
+	if orig.ModalityNPUBrand[litertlm.ModalityText] != litertlm.NPUBrandQualcomm {
+		t.Errorf("ModalityNPUBrand aliased: %+v", orig.ModalityNPUBrand)
+	}
+	if orig.ModalitySoCName[litertlm.ModalityText] != "snapdragon" {
+		t.Errorf("ModalitySoCName aliased: %+v", orig.ModalitySoCName)
+	}
+}

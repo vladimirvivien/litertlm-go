@@ -438,3 +438,49 @@ func TestParamsSchemaOf_MapTimeBytesAndCloneNil(t *testing.T) {
 		t.Errorf("nil slice preservation failed: got %#v", cloned["nilSlice"])
 	}
 }
+
+func TestNewTool_StandaloneAndValidation(t *testing.T) {
+	handler := func(_ context.Context, in weatherIn) (weatherOut, error) {
+		return weatherOut{Forecast: "clear in " + in.Location}, nil
+	}
+
+	tool, err := NewTool("get_weather", "standalone weather tool", handler, WithToolPolicy(ToolPolicyInformOnError))
+	if err != nil {
+		t.Fatalf("NewTool: %v", err)
+	}
+	if tool.Name() != "get_weather" || tool.Description() != "standalone weather tool" {
+		t.Errorf("unexpected metadata: name=%q desc=%q", tool.Name(), tool.Description())
+	}
+	if tool.policy() != ToolPolicyInformOnError {
+		t.Errorf("policy = %v, want ToolPolicyInformOnError", tool.policy())
+	}
+	if _, invErr := tool.invoke(context.Background(), []byte(`{"location":"NYC"}`)); invErr != nil {
+		t.Fatalf("invoke: %v", invErr)
+	}
+
+	// Same standalone tool attaches to multiple isolated chat registries.
+	reg1, err := buildToolRegistry([]ToolDefinition{tool})
+	if err != nil {
+		t.Fatalf("buildToolRegistry 1: %v", err)
+	}
+	reg2, err := buildToolRegistry([]ToolDefinition{tool})
+	if err != nil {
+		t.Fatalf("buildToolRegistry 2: %v", err)
+	}
+	if reg1["get_weather"] != ToolDefinition(tool) || reg2["get_weather"] != ToolDefinition(tool) {
+		t.Error("expected standalone tool in both registries")
+	}
+
+	if _, err := NewTool("", "d", handler); err == nil {
+		t.Error("expected empty name error")
+	}
+	if _, err := NewTool("__litertlm_bad", "d", handler); err == nil {
+		t.Error("expected reserved prefix error")
+	}
+	if _, err := NewTool[weatherIn, weatherOut]("nil_handler", "d", nil); err == nil {
+		t.Error("expected nil handler error")
+	}
+	if _, err := NewTool("non_struct", "d", func(context.Context, string) (string, error) { return "", nil }); err == nil {
+		t.Error("expected non-struct input error")
+	}
+}

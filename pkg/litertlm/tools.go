@@ -48,7 +48,7 @@ const (
 	ToolPolicyInformOnError
 )
 
-// ToolOption configures a tool at RegisterTool time.
+// ToolOption configures a tool at NewTool or RegisterTool time.
 type ToolOption func(*toolConfig)
 
 type toolConfig struct {
@@ -92,7 +92,7 @@ func (r *RawTool) Description() string { return r.description }
 func (r *RawTool) Parameters() map[string]any { return cloneJSONMap(r.parameters) }
 
 // ManagedTool wraps a typed handler and a JSON-Schema description of
-// its input. Construct with RegisterTool; attach to a Chat with WithTool.
+// its input. Construct with NewTool or RegisterTool; attach to a Chat with WithTool.
 type ManagedTool[I, O any] struct {
 	name        string
 	description string
@@ -126,6 +126,17 @@ func (t *ManagedTool[I, O]) invoke(ctx context.Context, argsJSON []byte) (any, e
 	return out, nil
 }
 
+// NewTool builds a standalone typed ManagedTool[I, O] from name, description,
+// and handler without binding its name globally on a Client. Attach the tool
+// to one or more chats via WithTool.
+func NewTool[I, O any](
+	name, description string,
+	handler func(context.Context, I) (O, error),
+	opts ...ToolOption,
+) (*ManagedTool[I, O], error) {
+	return newManagedTool("NewTool", name, description, handler, opts...)
+}
+
 // RegisterTool builds a ManagedTool[I, O] and registers it on c so
 // the same name cannot be reused.
 func RegisterTool[I, O any](
@@ -137,35 +148,9 @@ func RegisterTool[I, O any](
 	if c == nil {
 		return nil, fmt.Errorf("litertlm: RegisterTool: nil client")
 	}
-	if name == "" {
-		return nil, fmt.Errorf("litertlm: RegisterTool: empty name")
-	}
-	if strings.HasPrefix(name, reservedToolNamePrefix) {
-		return nil, fmt.Errorf("litertlm: RegisterTool %q: names starting with %q are reserved for wrapper-internal tools",
-			name, reservedToolNamePrefix)
-	}
-	if handler == nil {
-		return nil, fmt.Errorf("litertlm: RegisterTool %q: nil handler", name)
-	}
-
-	params, err := paramsSchemaOf(reflect.TypeFor[I]())
+	tool, err := newManagedTool("RegisterTool", name, description, handler, opts...)
 	if err != nil {
-		return nil, fmt.Errorf("litertlm: RegisterTool %q: %w", name, err)
-	}
-
-	cfg := toolConfig{}
-	for _, opt := range opts {
-		if opt != nil {
-			opt(&cfg)
-		}
-	}
-
-	tool := &ManagedTool[I, O]{
-		name:        name,
-		description: description,
-		handler:     handler,
-		parameters:  params,
-		errPolicy:   cfg.policy,
+		return nil, err
 	}
 
 	c.toolsMu.Lock()
@@ -178,6 +163,43 @@ func RegisterTool[I, O any](
 	}
 	c.tools[name] = tool
 	return tool, nil
+}
+
+func newManagedTool[I, O any](
+	op, name, description string,
+	handler func(context.Context, I) (O, error),
+	opts ...ToolOption,
+) (*ManagedTool[I, O], error) {
+	if name == "" {
+		return nil, fmt.Errorf("litertlm: %s: empty name", op)
+	}
+	if strings.HasPrefix(name, reservedToolNamePrefix) {
+		return nil, fmt.Errorf("litertlm: %s %q: names starting with %q are reserved for wrapper-internal tools",
+			op, name, reservedToolNamePrefix)
+	}
+	if handler == nil {
+		return nil, fmt.Errorf("litertlm: %s %q: nil handler", op, name)
+	}
+
+	params, err := paramsSchemaOf(reflect.TypeFor[I]())
+	if err != nil {
+		return nil, fmt.Errorf("litertlm: %s %q: %w", op, name, err)
+	}
+
+	cfg := toolConfig{}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&cfg)
+		}
+	}
+
+	return &ManagedTool[I, O]{
+		name:        name,
+		description: description,
+		handler:     handler,
+		parameters:  params,
+		errPolicy:   cfg.policy,
+	}, nil
 }
 
 func cloneJSONMap(m map[string]any) map[string]any {

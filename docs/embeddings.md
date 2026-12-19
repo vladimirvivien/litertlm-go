@@ -27,6 +27,8 @@ Embedding-specific construction options:
 
 | Option | Effect |
 |---|---|
+| `WithAutoModalities()` | Enable vision/audio input modalities advertised by the `.litertlm` bundle without overriding explicit `WithVisionBackend` / `WithAudioBackend`. |
+| `WithMaxQueueDepth(n)` | Cap waiting `Embed*` calls behind the active slot (`0` = fail fast with `ErrBusy`, `> 0` = 1 active + `n` waiting, `< 0` = `ErrInvalidArgument`). |
 | `WithNumThreads(n)` | Set CPU threads for text embedding execution. |
 | `WithAudioNumThreads(n)` | Set CPU threads for audio embedding execution. |
 | `WithCacheDir(dir)` | Share a compiled model cache across main, vision, and audio executors. |
@@ -37,7 +39,7 @@ Embedding-specific construction options:
 | `WithMaxVisionTokensPerImage(n)` | Set target vision tokens per image on embedding engines. |
 | `WithActivationDataType(t)` | Select activation precision (`0=F32`, `1=F16`, `2=I16`, `3=I8`). |
 
-Verify model type and native output dimensions before loading with `litertlm.InspectModel` or `client.Capabilities()`:
+Verify model type and native output dimensions before loading with `litertlm.InspectModel` or `client.Capabilities()` (`EmbeddingClient.Capabilities()` caches the parsed snapshot and returns a defensive deep copy via `ModelCapabilities.Clone()`):
 
 ```go
 caps, err := litertlm.InspectModel(modelPath)

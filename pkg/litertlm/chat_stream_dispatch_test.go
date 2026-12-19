@@ -330,3 +330,47 @@ func TestStream_FinishReasonAndExecutorStatsFinalOnly(t *testing.T) {
 		t.Errorf("appended stream chunks = %+v", appChunks)
 	}
 }
+
+func TestStream_ToolObserver(t *testing.T) {
+	wantErr := errors.New("stream tool error")
+	failTool, err := NewTool("sfail", "fails in stream", func(_ context.Context, _ addIn) (addOut, error) {
+		return addOut{}, wantErr
+	}, WithToolPolicy(ToolPolicyInformOnError))
+	if err != nil {
+		t.Fatalf("NewTool: %v", err)
+	}
+	reg, _ := buildToolRegistry([]ToolDefinition{failTool})
+	var events []ToolEvent
+	ch := &Chat{
+		conv:         Conversation(1),
+		tools:        reg,
+		toolObserver: &toolObserverSink{fn: func(ev ToolEvent) { events = append(events, ev) }},
+	}
+
+	transport := &fakeTransport{
+		streamReplies: [][]StreamChunk{
+			{toolCallChunk("sfail", map[string]any{"a": 1, "b": 2}), {Final: true}},
+			{textChunk("handled", false), {Final: true}},
+		},
+	}
+
+	var got strings.Builder
+	for chunk, sErr := range streamIter(ch, transport, `{}`) {
+		if sErr != nil {
+			t.Fatalf("stream error: %v", sErr)
+		}
+		got.WriteString(chunk.Text)
+	}
+	if got.String() != "handled" {
+		t.Errorf("text = %q, want handled", got.String())
+	}
+	if len(events) != 2 {
+		t.Fatalf("events = %d, want 2: %+v", len(events), events)
+	}
+	if events[0].Kind != ToolEventCall || events[0].Hop != 1 || events[0].Call.Function.Name != "sfail" {
+		t.Errorf("events[0] = %+v", events[0])
+	}
+	if events[1].Kind != ToolEventResult || events[1].Hop != 1 || !errors.Is(events[1].Err, wantErr) || !events[1].Informed {
+		t.Errorf("events[1] = %+v", events[1])
+	}
+}

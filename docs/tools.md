@@ -4,10 +4,10 @@ Tools let the model trigger function calls — fetching weather, doing
 arithmetic, looking up records — and incorporate the results back into
 its reply. `litertlm-go` offers two flavors:
 
-| Flavor        | Constructor    | Dispatch                                              |
-|---------------|----------------|-------------------------------------------------------|
-| `RawTool`     | `NewRawTool`   | Manual — `Reply.ToolCalls()` + `Chat.SendToolResult`  |
-| `ManagedTool` | `RegisterTool` | Framework dispatches the typed handler                |
+| Flavor        | Constructor                | Dispatch                                              |
+|---------------|----------------------------|-------------------------------------------------------|
+| `RawTool`     | `NewRawTool`               | Manual — `Reply.ToolCalls()` + `Chat.SendToolResult`  |
+| `ManagedTool` | `NewTool` / `RegisterTool` | Framework dispatches the typed handler                |
 
 Both implement `ToolDefinition` and may be mixed in the same
 `WithTool(...)` call.
@@ -20,12 +20,9 @@ type ToolDefinition interface {
 }
 ```
 
-## `RegisterTool` — typed tools with auto-dispatch
+## `NewTool` and `RegisterTool` — typed tools with auto-dispatch
 
-`RegisterTool` reflects over the input struct to build a JSON-Schema
-parameters object, registers the tool on the `Client` so its name
-cannot be reused, and returns a `*ManagedTool[I, O]` ready to attach
-to chats with `WithTool`.
+`NewTool` builds a standalone `*ManagedTool[I, O]` without binding its name globally on a `Client`, allowing handlers to close over per-request state cleanly. `RegisterTool` builds the same `*ManagedTool[I, O]` and additionally records its name on the `Client` so duplicates fail early:
 
 ```go
 type WeatherInput struct {
@@ -35,7 +32,15 @@ type WeatherOutput struct {
     Forecast string `json:"forecast"`
 }
 
-weather, err := litertlm.RegisterTool(client, "get_weather",
+// Standalone per-chat tool (no Client registration):
+weather, err := litertlm.NewTool("get_weather",
+    "Get a weather forecast for a US city",
+    func(ctx context.Context, in WeatherInput) (WeatherOutput, error) {
+        return WeatherOutput{Forecast: forecastFor(in.Location)}, nil
+    })
+
+// Or register globally on a Client:
+weather, err = litertlm.RegisterTool(client, "get_weather",
     "Get a weather forecast for a US city",
     func(ctx context.Context, in WeatherInput) (WeatherOutput, error) {
         return WeatherOutput{Forecast: forecastFor(in.Location)}, nil
@@ -182,6 +187,24 @@ if err != nil {
 `n <= 0` is ignored (default applies). The cap exists to bound a
 runaway model, not to disable dispatch — chats with no `ManagedTool`
 registered never enter the loop.
+
+## Observing Tool Dispatch (`WithToolObserver`)
+
+Attach `WithToolObserver(fn func(ToolEvent))` to `client.NewChat` to receive lifecycle events (`ToolEventCall` before invocation, `ToolEventResult` after invocation) across both `Send` / `SendMulti` and `SendStream` / `SendMultiStream`:
+
+```go
+chat, err := client.NewChat(ctx,
+    litertlm.WithTool(weather),
+    litertlm.WithToolObserver(func(ev litertlm.ToolEvent) {
+        if ev.Kind == litertlm.ToolEventResult {
+            log.Printf("hop=%d tool=%s dur=%v err=%v informed=%v",
+                ev.Hop, ev.Call.Function.Name, ev.Duration, ev.Err, ev.Informed)
+        }
+    }),
+)
+```
+
+Callbacks are serialized across parallel tool workers (`WithMaxConcurrentTools > 1`) and shared across `Chat.Clone()`. When a handler fails under `ToolPolicyInformOnError`, `ToolEventResult` sets `Err` to the handler error and `Informed: true`.
 
 ## `ToolPolicy` — error handling per tool
 

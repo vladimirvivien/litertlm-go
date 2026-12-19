@@ -36,8 +36,10 @@ Use functional options to specify environment and inference engine settings.
 | `WithModel(path)`       | Path to a `.litertlm` file. Empty → `$LITERTLM_MODEL`.                |
 | `WithModelFD(fd)`       | Raw file descriptor of the model file (unsupported on Windows).       |
 | `WithBackend(b)`        | `"cpu"` (default), `"gpu"` (`"apple"` / `"metal"` normalize to `"gpu"`), `"ynnpack"` (sets CPU + enables YNNPACK delegation when `WithYNNPACK` is unset), or `""` to let the engine pick its default backend (requires C API `1.2.0+`; returns `ErrUnimplemented` on earlier runtimes). |
-| `WithVisionBackend(b)`  | Optional extra backend for vision inputs.                             |
-| `WithAudioBackend(b)`   | Optional extra backend for audio inputs.                              |
+| `WithVisionBackend(b)`  | Optional extra backend for vision inputs. Pass `"auto"` (case-insensitive) to resolve from model capabilities at open time, or `""` to disable explicitly (overriding `WithAutoModalities`). |
+| `WithAudioBackend(b)`   | Optional extra backend for audio inputs. Pass `"auto"` (case-insensitive) to resolve from model capabilities at open time, or `""` to disable explicitly (overriding `WithAutoModalities`). |
+| `WithAutoModalities()`  | Enable vision/audio input modalities advertised by the `.litertlm` bundle without overriding explicit `WithVisionBackend` / `WithAudioBackend` options. Requires a file path model source (rejected with `ErrInvalidArgument` when combined with `WithModelFD`). |
+| `WithMaxQueueDepth(n)`  | Cap waiting inference calls behind the active execution slot (`0` = fail fast with `ErrBusy`, `> 0` = 1 active + `n` waiting, `< 0` = `ErrInvalidArgument`). Unset preserves unbounded access. With `Chat`, keep lifetimes request-scoped and call `Close()` promptly. |
 
 ### Engine settings
 
@@ -91,7 +93,7 @@ Use functional options to specify environment and inference engine settings.
 Store engine, speculative decoding, acceleration, thread-count, LoRA, and default sampler settings in a JSON file with a `"default"` block and per-model overrides under `"models"`. Load a profile with `litertlm.WithConfigFile("config.json", "model-profile")`; explicit Go options applied after `WithConfigFile` override profile fields.
 
 Supported keys inside each model entry include:
-`backend`, `max_tokens`, `cache_dir`, `speculative_decoding_enabled`, `speculative_decoding_mode` (`"off"` | `"on"` | `"adaptive"`), `speculative_decoding_lenience`, `parallel_section_loading`, `enable_ynnpack`, `max_vision_tokens_per_image`, `metal_residency_set`, `gpu_decode_steps_per_sync`, `gpu_wait_for_weight_uploads`, `use_ringbuffers_local_attention`, `single_threaded_execution`, `enable_debugger`, `selected_signatures`, `num_threads`, `audio_num_threads`, `vision_dispatch_lib_dir`, `audio_dispatch_lib_dir`, `max_input_length`, `min_input_length`, `lora_rank`, `supported_lora_ranks`, `audio_lora_rank`, `supported_audio_lora_ranks`, `sampler_type` (`"top_k"` | `"top_p"` | `"greedy"`), `temperature`, `top_k`, `top_p`, `seed`, `lib_path`, `lib_name`, and `model_path`.
+`backend`, `vision_backend`, `audio_backend`, `auto_modalities`, `max_queue_depth`, `max_tokens`, `cache_dir`, `speculative_decoding_enabled`, `speculative_decoding_mode` (`"off"` | `"on"` | `"adaptive"`), `speculative_decoding_lenience`, `parallel_section_loading`, `enable_ynnpack`, `max_vision_tokens_per_image`, `metal_residency_set`, `gpu_decode_steps_per_sync`, `gpu_wait_for_weight_uploads`, `use_ringbuffers_local_attention`, `single_threaded_execution`, `enable_debugger`, `selected_signatures`, `num_threads`, `audio_num_threads`, `vision_dispatch_lib_dir`, `audio_dispatch_lib_dir`, `max_input_length`, `min_input_length`, `lora_rank`, `supported_lora_ranks`, `audio_lora_rank`, `supported_audio_lora_ranks`, `sampler_type` (`"top_k"` | `"top_p"` | `"greedy"`), `temperature`, `top_k`, `top_p`, `seed`, `lib_path`, `lib_name`, and `model_path`.
 
 See [`examples/config-file/`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/config-file).
 
@@ -109,7 +111,9 @@ fmt.Printf("type=%s ctx=%d dynamic=%v modalities=%v thinking=%v tools=%v\n",
     caps.SupportedModalities, caps.SupportsThinking, caps.SupportsFunctionCalling)
 ```
 
-`ModelCapabilities` reports `ModelType` (`ModelTypeLLM` / `ModelTypeEmbedding`), `MinRuntimeVersion`, `MaxContextTokens`, `IsDynamicContext`, `VisionSignatureLengths`, `EmbeddingDimension`, `EmbeddingSignatureLengths`, per-modality hardware support (`ModalityBackends`, `ModalityNPUBrand`, `ModalitySoCName`), and convenience predicates (`SupportsText()`, `SupportsVision()`, `SupportsAudio()`, `SupportsVideo()`). See [`examples/capabilities/`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/capabilities).
+`client.Capabilities()` caches the parsed snapshot on the client (populated at open time when `WithAutoModalities()` or `"auto"` modality backends are used, or lazily on the first call) and returns a defensive deep copy via `ModelCapabilities.Clone()`.
+
+`ModelCapabilities` reports `ModelType` (`ModelTypeLLM` / `ModelTypeEmbedding`), `MinRuntimeVersion`, `MaxContextTokens`, `IsDynamicContext`, `VisionSignatureLengths`, `EmbeddingDimension`, `EmbeddingSignatureLengths`, per-modality hardware support (`ModalityBackends`, `ModalityNPUBrand`, `ModalitySoCName`), and convenience predicates (`SupportsText()`, `SupportsVision()`, `SupportsAudio()`, `SupportsVideo()`). `SupportsThinking` and `SupportsFunctionCalling` read raw `LlmMetadata` protobuf scalar booleans: `true` guarantees declared support, while `false` may reflect omitted metadata in community `.litertlm` files rather than runtime inability. See [`examples/capabilities/`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/capabilities).
 
 Inspect the loaded C API version at runtime with `litertlm.APIVersion()`. Native runtime failures return a `*litertlm.CError` carrying the failing `Op`, canonical `StatusCode`, and thread-local C++ diagnostic `Message`. Match conditions portably with `errors.Is` against sentinel errors (`ErrCancelled`, `ErrInvalidArgument`, `ErrNotFound`, `ErrResourceExhausted`, `ErrFailedPrecondition`, `ErrUnimplemented`, `ErrInternal`, etc.) or extract details via `errors.As`.
 
@@ -129,9 +133,9 @@ and `Chat.Send*`:
 
 | Option                        | Effect                                                |
 |-------------------------------|-------------------------------------------------------|
-| `WithMaxOutputTokens(n)`      | Cap output tokens for this call.                      |
+| `WithMaxOutputTokens(n)`      | Cap output tokens for this call. Reasoning tokens count against this cap when thinking is enabled; size `WithMaxOutputTokens >= thinkingBudget + expectedAnswerTokens`. |
 | `WithSampler(p)`              | Override the Client's default sampler.                |
-| `WithTurnThinking(cfg)`       | Override thinking mode and token budget for the call. |
+| `WithTurnThinking(cfg)`       | Override thinking mode and token budget (`ThinkingBudgetUnlimited` = `-1`) for the call. |
 | `WithConstraint(typ, pattern)`| Apply a `ConstraintRegex` or `ConstraintJSONSchema` grammar. |
 | `WithRepetitionPenalty(cfg)`  | Apply repetition, presence, and frequency penalties.  |
 | `WithNoRepeatNgram(cfg)`      | Ban repeating token n-grams within a history window.  |

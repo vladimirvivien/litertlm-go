@@ -45,6 +45,7 @@ type chatConfig struct {
 	promptTemplate                  string
 	thinking                        *ThinkingConfig
 	maxToolHops                     int
+	toolObserver                    func(ToolEvent)
 	extraContextJSON                string
 	filterChannelContentFromKVCache *bool
 }
@@ -115,6 +116,27 @@ func WithMaxToolHops(n int) ChatOption {
 	}
 }
 
+// WithToolObserver registers a callback invoked on every auto-dispatched tool
+// call and result during Chat.Send, Chat.SendStream, Chat.SendMulti, and
+// Chat.SendMultiStream. Calls are serialized across parallel tool workers.
+func WithToolObserver(fn func(ToolEvent)) ChatOption {
+	return func(c *chatConfig) { c.toolObserver = fn }
+}
+
+type toolObserverSink struct {
+	mu sync.Mutex
+	fn func(ToolEvent)
+}
+
+func (s *toolObserverSink) emit(ev ToolEvent) {
+	if s == nil || s.fn == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.fn(ev)
+}
+
 // Chat is a multi-turn conversation handle. It wraps a Conversation plus
 // its ConversationConfig and surfaces high-level Send / SendStream /
 // SendToolResult methods.
@@ -122,12 +144,15 @@ type Chat struct {
 	cfg  ConversationConfig
 	conv Conversation
 
-	mu             sync.RWMutex
-	inFlight       sync.WaitGroup
-	closed         bool
-	tools          map[string]ToolDefinition
-	maxToolHops    int
-	singleThreaded bool
+	mu               sync.RWMutex
+	inFlight         sync.WaitGroup
+	closed           bool
+	gateRelease      func()
+	tools            map[string]ToolDefinition
+	maxToolHops      int
+	toolObserver     *toolObserverSink
+	singleThreaded   bool
+	benchmarkEnabled bool
 }
 
 type chatBuildSpec struct {
@@ -141,6 +166,14 @@ type chatBuildSpec struct {
 // NewChat creates a Chat rooted in the Client's engine. Caller must Close
 // the returned Chat when done.
 func (c *Client) NewChat(ctx context.Context, opts ...ChatOption) (*Chat, error) {
+	return c.newChat(ctx, true, opts...)
+}
+
+func (c *Client) newChatUngated(ctx context.Context, opts ...ChatOption) (*Chat, error) {
+	return c.newChat(ctx, false, opts...)
+}
+
+func (c *Client) newChat(ctx context.Context, useGate bool, opts ...ChatOption) (*Chat, error) {
 	if err := c.withEngine(func(Engine) error { return nil }); err != nil {
 		return nil, err
 	}
@@ -177,13 +210,27 @@ func (c *Client) NewChat(ctx context.Context, opts ...ChatOption) (*Chat, error)
 		registry:          registry,
 	}
 
+	var releaseGate func()
+	if useGate {
+		releaseGate, err = c.acquireGate(ctx)
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	return runCancellable(ctx,
-		func() (*Chat, error) { return c.buildChat(spec) },
+		func() (*Chat, error) {
+			ch, buildErr := c.buildChat(spec, releaseGate)
+			if buildErr != nil && releaseGate != nil {
+				releaseGate()
+			}
+			return ch, buildErr
+		},
 		func(ch *Chat) { _ = ch.Close() },
 	)
 }
 
-func (c *Client) buildChat(spec chatBuildSpec) (*Chat, error) {
+func (c *Client) buildChat(spec chatBuildSpec, gateRelease func()) (*Chat, error) {
 	var convCfg ConversationConfig
 	var conv Conversation
 	var singleThreaded bool
@@ -248,12 +295,19 @@ func (c *Client) buildChat(spec chatBuildSpec) (*Chat, error) {
 		return nil, err
 	}
 
+	var observer *toolObserverSink
+	if spec.cfg.toolObserver != nil {
+		observer = &toolObserverSink{fn: spec.cfg.toolObserver}
+	}
 	return &Chat{
-		cfg:            convCfg,
-		conv:           conv,
-		tools:          spec.registry,
-		maxToolHops:    spec.cfg.maxToolHops,
-		singleThreaded: singleThreaded,
+		cfg:              convCfg,
+		conv:             conv,
+		gateRelease:      gateRelease,
+		tools:            spec.registry,
+		maxToolHops:      spec.cfg.maxToolHops,
+		toolObserver:     observer,
+		singleThreaded:   singleThreaded,
+		benchmarkEnabled: c.cfg.benchmarkEnabled != nil && *c.cfg.benchmarkEnabled,
 	}, nil
 }
 
@@ -287,8 +341,10 @@ func (ch *Chat) Close() error {
 	ch.closed = true
 	conv := ch.conv
 	cfg := ch.cfg
+	gateRelease := ch.gateRelease
 	ch.conv = 0
 	ch.cfg = 0
+	ch.gateRelease = nil
 	ch.mu.Unlock()
 
 	if conv != 0 {
@@ -300,6 +356,9 @@ func (ch *Chat) Close() error {
 	}
 	if cfg != 0 {
 		cfg.Delete()
+	}
+	if gateRelease != nil {
+		gateRelease()
 	}
 	return nil
 }
@@ -341,7 +400,9 @@ func (ch *Chat) Clone() (*Chat, error) {
 	ch.mu.RLock()
 	tools := maps.Clone(ch.tools)
 	hops := ch.maxToolHops
+	observer := ch.toolObserver
 	singleThreaded := ch.singleThreaded
+	benchmarkEnabled := ch.benchmarkEnabled
 	ch.mu.RUnlock()
 
 	clonedConv, err := conv.Clone()
@@ -349,11 +410,33 @@ func (ch *Chat) Clone() (*Chat, error) {
 		return nil, fmt.Errorf("litertlm: Chat.Clone: %w", err)
 	}
 	return &Chat{
-		conv:           clonedConv,
-		tools:          tools,
-		maxToolHops:    hops,
-		singleThreaded: singleThreaded,
+		conv:             clonedConv,
+		tools:            tools,
+		maxToolHops:      hops,
+		toolObserver:     observer,
+		singleThreaded:   singleThreaded,
+		benchmarkEnabled: benchmarkEnabled,
 	}, nil
+}
+
+// Benchmark snapshots the cumulative BenchmarkInfo recorded on this Chat
+// across turns, or returns (nil, nil) if the parent Client was not created
+// with WithBenchmarkEnabled. Caller does not manage any native handle.
+func (ch *Chat) Benchmark() (*Benchmark, error) {
+	conv, release, err := ch.acquire()
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	if !ch.benchmarkEnabled {
+		return nil, nil
+	}
+	bi, err := conv.BenchmarkInfo()
+	if err != nil {
+		return nil, fmt.Errorf("litertlm: Chat.Benchmark: %w", err)
+	}
+	defer bi.Delete()
+	return bi.Snapshot(), nil
 }
 
 // TokenCount returns the number of tokens currently held in this Chat's

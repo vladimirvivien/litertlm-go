@@ -452,3 +452,123 @@ func TestWithHasPendingMessage_RejectedByOneShotAPIs(t *testing.T) {
 		t.Errorf("GenerateData(WithHasPendingMessage(true)) err = %v, want ErrInvalidArgument", err)
 	}
 }
+
+func TestOption_AutoModalitiesAndMaxQueueDepth(t *testing.T) {
+	// Explicit WithVisionBackend("gpu") before or after WithAutoModalities wins.
+	var cfg1 clientConfig
+	WithVisionBackend("gpu")(&cfg1)
+	WithAutoModalities()(&cfg1)
+	if vRaw, vAuto := effectiveModalityBackend(cfg1.visionBackend, cfg1.visionBackendSet, cfg1.autoModalities); vAuto || vRaw == nil || *vRaw != "gpu" {
+		t.Errorf("explicit before auto: got (%v, %v), want (gpu, false)", vRaw, vAuto)
+	}
+	if aRaw, aAuto := effectiveModalityBackend(cfg1.audioBackend, cfg1.audioBackendSet, cfg1.autoModalities); !aAuto || aRaw != nil {
+		t.Errorf("unset audio with auto: got (%v, %v), want (nil, true)", aRaw, aAuto)
+	}
+
+	var cfg2 clientConfig
+	WithAutoModalities()(&cfg2)
+	WithVisionBackend("")(&cfg2)
+	if vRaw, vAuto := effectiveModalityBackend(cfg2.visionBackend, cfg2.visionBackendSet, cfg2.autoModalities); vAuto || vRaw != nil {
+		t.Errorf("explicit empty after auto should disable vision: got (%v, %v), want (nil, false)", vRaw, vAuto)
+	}
+
+	var cfg3 clientConfig
+	WithVisionBackend("AUTO")(&cfg3)
+	if _, vAuto := effectiveModalityBackend(cfg3.visionBackend, cfg3.visionBackendSet, cfg3.autoModalities); !vAuto {
+		t.Error(`WithVisionBackend("AUTO") should enable auto resolution`)
+	}
+
+	// WithModelFD + auto modality backend rejected with ErrInvalidArgument.
+	ctx := context.Background()
+	t.Setenv(envModel, "")
+	if _, err := New(ctx, WithModelFD(3), WithAutoModalities()); !errors.Is(err, ErrInvalidArgument) {
+		t.Errorf("New(WithModelFD, WithAutoModalities) err = %v, want ErrInvalidArgument", err)
+	}
+	if _, err := New(ctx, WithModelFD(3), WithVisionBackend("auto")); !errors.Is(err, ErrInvalidArgument) {
+		t.Errorf("New(WithModelFD, WithVisionBackend(auto)) err = %v, want ErrInvalidArgument", err)
+	}
+	if _, err := New(ctx, WithModel("m.litertlm"), WithMaxQueueDepth(-1)); !errors.Is(err, ErrInvalidArgument) {
+		t.Errorf("New(WithMaxQueueDepth(-1)) err = %v, want ErrInvalidArgument", err)
+	}
+}
+
+func TestResolveAutoModalityBackend(t *testing.T) {
+	caps := &ModelCapabilities{
+		SupportedModalities: []Modality{ModalityText, ModalityVision, ModalityAudio},
+		ModalityBackends: map[Modality][]BackendType{
+			ModalityVision: {BackendTypeCPU, BackendTypeGPU},
+			ModalityAudio:  {BackendTypeCPU},
+		},
+	}
+	gpuOnly := &ModelCapabilities{
+		SupportedModalities: []Modality{ModalityText, ModalityVision},
+		ModalityBackends: map[Modality][]BackendType{
+			ModalityVision: {BackendTypeGPU},
+		},
+	}
+	emptyBackends := &ModelCapabilities{
+		SupportedModalities: []Modality{ModalityText, ModalityVision},
+	}
+
+	cases := []struct {
+		name string
+		caps *ModelCapabilities
+		mod  Modality
+		main string
+		want string // "" means nil
+	}{
+		{"nil caps", nil, ModalityVision, "cpu", ""},
+		{"unsupported modality", caps, ModalityVideo, "cpu", ""},
+		{"main gpu matched", caps, ModalityVision, "gpu", "gpu"},
+		{"main metal matched", caps, ModalityVision, "metal", "gpu"},
+		{"main gpu unsupported falls back cpu", caps, ModalityAudio, "gpu", "cpu"},
+		{"empty main defaults cpu", caps, ModalityVision, "", "cpu"},
+		{"gpu only falls back gpu", gpuOnly, ModalityVision, "cpu", "gpu"},
+		{"empty backends defaults cpu", emptyBackends, ModalityVision, "gpu", "cpu"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := resolveAutoModalityBackend(tc.caps, tc.mod, tc.main)
+			if tc.want == "" {
+				if got != nil {
+					t.Errorf("got %q, want nil", *got)
+				}
+				return
+			}
+			if got == nil || *got != tc.want {
+				t.Errorf("got %v, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestClient_CapabilitiesReturnsCachedClone(t *testing.T) {
+	c := &Client{
+		cfg: clientConfig{modelPath: "virtual.litertlm"},
+		caps: &ModelCapabilities{
+			Path:                "virtual.litertlm",
+			SupportedModalities: []Modality{ModalityText, ModalityVision},
+			ModalityBackends: map[Modality][]BackendType{
+				ModalityVision: {BackendTypeCPU, BackendTypeGPU},
+			},
+		},
+	}
+	got1, err := c.Capabilities()
+	if err != nil {
+		t.Fatalf("Capabilities 1: %v", err)
+	}
+	got1.SupportedModalities[0] = ModalityVideo
+	got1.ModalityBackends[ModalityVision][0] = BackendTypeNPU
+	delete(got1.ModalityBackends, ModalityVision)
+
+	got2, err := c.Capabilities()
+	if err != nil {
+		t.Fatalf("Capabilities 2: %v", err)
+	}
+	if got2.SupportedModalities[0] != ModalityText {
+		t.Errorf("cached SupportedModalities mutated: %v", got2.SupportedModalities)
+	}
+	if len(got2.ModalityBackends[ModalityVision]) != 2 || got2.ModalityBackends[ModalityVision][0] != BackendTypeCPU {
+		t.Errorf("cached ModalityBackends mutated: %v", got2.ModalityBackends)
+	}
+}

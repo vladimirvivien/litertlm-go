@@ -8,7 +8,28 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"time"
 )
+
+// ToolEventKind identifies whether a ToolEvent marks the start or completion
+// of a dispatched ManagedTool invocation.
+type ToolEventKind string
+
+const (
+	ToolEventCall   ToolEventKind = "call"
+	ToolEventResult ToolEventKind = "result"
+)
+
+// ToolEvent reports a single auto-dispatched tool invocation lifecycle transition.
+type ToolEvent struct {
+	Kind     ToolEventKind
+	Hop      int // 1-indexed dispatch hop number.
+	Call     ToolCall
+	Result   any           // Set when Kind == ToolEventResult and Err == nil.
+	Err      error         // Handler or argument-unmarshal error when Kind == ToolEventResult.
+	Duration time.Duration // Elapsed invocation duration when Kind == ToolEventResult.
+	Informed bool          // True if ToolPolicyInformOnError returned Err to the model.
+}
 
 const defaultMaxToolHops = 5
 
@@ -81,7 +102,7 @@ func (ch *Chat) streamWithDispatch(ctx context.Context, transport chatTransport,
 			yield(Chunk{}, &ToolHopsError{LastReply: reply, Hops: maxHops})
 			return
 		}
-		results, dispatchErr := ch.invokeOrInform(ctx, calls, cfg.maxConcurrentTools)
+		results, dispatchErr := ch.invokeOrInform(ctx, hop+1, calls, cfg.maxConcurrentTools)
 		if dispatchErr != nil {
 			yield(Chunk{}, dispatchErr)
 			return
@@ -157,7 +178,7 @@ func (ch *Chat) send(ctx context.Context, transport chatTransport, msgJSON strin
 		if hop >= maxHops {
 			return nil, &ToolHopsError{LastReply: reply, Hops: maxHops}
 		}
-		results, err := ch.invokeAll(ctx, reply.toolCalls, cfg.maxConcurrentTools)
+		results, err := ch.invokeAll(ctx, hop+1, reply.toolCalls, cfg.maxConcurrentTools)
 		if err != nil {
 			return nil, err
 		}
@@ -200,19 +221,23 @@ func (ch *Chat) allCallsDispatchable(reply *Reply) bool {
 	return true
 }
 
-func (ch *Chat) invokeAll(ctx context.Context, calls []ToolCall, maxConcurrent int) ([]toolResult, error) {
-	return runDispatch(ctx, calls, maxConcurrent, ch.dispatchManaged)
+func (ch *Chat) invokeAll(ctx context.Context, hop int, calls []ToolCall, maxConcurrent int) ([]toolResult, error) {
+	return runDispatch(ctx, calls, maxConcurrent, func(callCtx context.Context, call ToolCall) (toolResult, error) {
+		return ch.dispatchManaged(callCtx, hop, call)
+	})
 }
 
-func (ch *Chat) invokeOrInform(ctx context.Context, calls []ToolCall, maxConcurrent int) ([]toolResult, error) {
-	return runDispatch(ctx, calls, maxConcurrent, ch.dispatchOrInform)
+func (ch *Chat) invokeOrInform(ctx context.Context, hop int, calls []ToolCall, maxConcurrent int) ([]toolResult, error) {
+	return runDispatch(ctx, calls, maxConcurrent, func(callCtx context.Context, call ToolCall) (toolResult, error) {
+		return ch.dispatchOrInform(callCtx, hop, call)
+	})
 }
 
-func (ch *Chat) dispatchManaged(ctx context.Context, call ToolCall) (toolResult, error) {
-	return invokeDispatchable(ctx, ch.tools[call.Function.Name].(dispatchable), call)
+func (ch *Chat) dispatchManaged(ctx context.Context, hop int, call ToolCall) (toolResult, error) {
+	return ch.invokeDispatchable(ctx, hop, ch.tools[call.Function.Name].(dispatchable), call)
 }
 
-func (ch *Chat) dispatchOrInform(ctx context.Context, call ToolCall) (toolResult, error) {
+func (ch *Chat) dispatchOrInform(ctx context.Context, hop int, call ToolCall) (toolResult, error) {
 	def, ok := ch.tools[call.Function.Name]
 	if !ok {
 		return toolResult{
@@ -232,24 +257,61 @@ func (ch *Chat) dispatchOrInform(ctx context.Context, call ToolCall) (toolResult
 			},
 		}, nil
 	}
-	return invokeDispatchable(ctx, d, call)
+	return ch.invokeDispatchable(ctx, hop, d, call)
 }
 
-func invokeDispatchable(ctx context.Context, d dispatchable, call ToolCall) (toolResult, error) {
+func (ch *Chat) invokeDispatchable(ctx context.Context, hop int, d dispatchable, call ToolCall) (toolResult, error) {
+	ch.toolObserver.emit(ToolEvent{
+		Kind: ToolEventCall,
+		Hop:  hop,
+		Call: call,
+	})
+	start := time.Now()
 	argsJSON, err := json.Marshal(call.Function.Arguments)
 	if err != nil {
-		return toolResult{}, fmt.Errorf("litertlm: tool %q: marshal args: %w", call.Function.Name, err)
+		wrapErr := fmt.Errorf("litertlm: tool %q: marshal args: %w", call.Function.Name, err)
+		ch.toolObserver.emit(ToolEvent{
+			Kind:     ToolEventResult,
+			Hop:      hop,
+			Call:     call,
+			Err:      wrapErr,
+			Duration: time.Since(start),
+		})
+		return toolResult{}, wrapErr
 	}
 	out, err := d.invoke(ctx, argsJSON)
+	dur := time.Since(start)
 	if err != nil {
 		if d.policy() == ToolPolicyInformOnError {
+			ch.toolObserver.emit(ToolEvent{
+				Kind:     ToolEventResult,
+				Hop:      hop,
+				Call:     call,
+				Err:      err,
+				Duration: dur,
+				Informed: true,
+			})
 			return toolResult{
 				name:     call.Function.Name,
 				response: map[string]any{"error": err.Error()},
 			}, nil
 		}
+		ch.toolObserver.emit(ToolEvent{
+			Kind:     ToolEventResult,
+			Hop:      hop,
+			Call:     call,
+			Err:      err,
+			Duration: dur,
+		})
 		return toolResult{}, fmt.Errorf("litertlm: tool %q: %w", call.Function.Name, err)
 	}
+	ch.toolObserver.emit(ToolEvent{
+		Kind:     ToolEventResult,
+		Hop:      hop,
+		Call:     call,
+		Result:   out,
+		Duration: dur,
+	})
 	return toolResult{name: call.Function.Name, response: out}, nil
 }
 

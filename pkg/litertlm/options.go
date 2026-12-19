@@ -11,12 +11,15 @@ type Option func(*clientConfig)
 type RuntimeOption func(*runtimeConfig)
 
 type clientConfig struct {
-	libPath       string
-	libName       string
-	modelPath     string
-	backend       string
-	visionBackend *string
-	audioBackend  *string
+	libPath          string
+	libName          string
+	modelPath        string
+	backend          string
+	visionBackend    *string
+	visionBackendSet bool
+	audioBackend     *string
+	audioBackendSet  bool
+	autoModalities   bool
 
 	maxTokens          int
 	cacheDir           string
@@ -46,6 +49,8 @@ type clientConfig struct {
 	maxImages *int
 
 	defaultSampler *SamplerParams
+
+	maxQueueDepth *int
 
 	modelFD                 *int
 	numThreads              *int
@@ -98,9 +103,13 @@ func WithModel(path string) Option { return func(c *clientConfig) { c.modelPath 
 // ErrUnimplemented on earlier versions).
 func WithBackend(b string) Option { return func(c *clientConfig) { c.backend = b } }
 
-// WithVisionBackend selects an optional vision backend. Empty leaves unset.
+// WithVisionBackend selects an optional vision backend. Empty explicitly
+// leaves the vision executor disabled (overriding WithAutoModalities).
+// Passing "auto" (case-insensitive) resolves the vision backend from model
+// capabilities when the client opens.
 func WithVisionBackend(b string) Option {
 	return func(c *clientConfig) {
+		c.visionBackendSet = true
 		if b == "" {
 			c.visionBackend = nil
 			return
@@ -109,15 +118,28 @@ func WithVisionBackend(b string) Option {
 	}
 }
 
-// WithAudioBackend selects an optional audio backend. Empty leaves unset.
+// WithAudioBackend selects an optional audio backend. Empty explicitly
+// leaves the audio executor disabled (overriding WithAutoModalities).
+// Passing "auto" (case-insensitive) resolves the audio backend from model
+// capabilities when the client opens.
 func WithAudioBackend(b string) Option {
 	return func(c *clientConfig) {
+		c.audioBackendSet = true
 		if b == "" {
 			c.audioBackend = nil
 			return
 		}
 		c.audioBackend = new(b)
 	}
+}
+
+// WithAutoModalities enables any vision or audio input modalities advertised
+// by the .litertlm bundle without overriding explicit WithVisionBackend or
+// WithAudioBackend options. Equivalent to setting any unset modality backend
+// to "auto". Supported by both New and NewEmbeddingClient; requires a file
+// path model source.
+func WithAutoModalities() Option {
+	return func(c *clientConfig) { c.autoModalities = true }
 }
 
 // WithMaxTokens caps the engine's total token budget (prompt + output).
@@ -239,6 +261,23 @@ func WithDefaultSampler(p SamplerParams) Option {
 	return func(c *clientConfig) { c.defaultSampler = new(p) }
 }
 
+// WithMaxQueueDepth caps concurrent waiting inference calls behind the active
+// execution slot. Supported by both New and NewEmbeddingClient.
+//
+// Semantics when configured:
+//   - n == 0: fail fast with ErrBusy if an inference call or open Chat is active.
+//   - n > 0: permit 1 active call plus up to n waiting callers; additional callers
+//     return ErrBusy immediately.
+//   - n < 0: rejected with ErrInvalidArgument at client construction time.
+//
+// Omitting WithMaxQueueDepth disables the queue gate. Because an open Chat
+// holds a live Conversation KV cache on the engine, callers enabling
+// WithMaxQueueDepth with Chat should keep Chat lifetimes request-scoped and
+// call Close promptly.
+func WithMaxQueueDepth(n int) Option {
+	return func(c *clientConfig) { c.maxQueueDepth = new(n) }
+}
+
 // WithModelFD sets the raw file descriptor of the model file to load.
 // The engine takes ownership of this file descriptor and closes it when done.
 func WithModelFD(fd int) Option {
@@ -278,6 +317,9 @@ func WithSupportedAudioLoRARanks(ranks []int) Option {
 }
 
 // WithMaxOutputTokens caps output tokens for a single generation turn.
+// When thinking is enabled, reasoning tokens count against this budget; size
+// WithMaxOutputTokens >= thinkingBudget + expectedAnswerTokens to avoid empty
+// visible replies.
 func WithMaxOutputTokens(n int) RuntimeOption {
 	return func(c *runtimeConfig) { c.maxOutputTokens = n }
 }

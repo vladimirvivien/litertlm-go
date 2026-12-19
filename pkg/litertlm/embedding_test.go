@@ -262,4 +262,36 @@ func TestNewEmbeddingClient_ValidationAndEnvFallback(t *testing.T) {
 	if strings.Contains(err.Error(), "model path required") {
 		t.Errorf("WithModel(\"\") cleared env fallback instead of restoring LITERTLM_MODEL: %v", err)
 	}
+
+	if _, err := NewEmbeddingClient(ctx, WithModel("m.litertlm"), WithMaxQueueDepth(-1)); !errors.Is(err, ErrInvalidArgument) {
+		t.Errorf("NewEmbeddingClient(WithMaxQueueDepth(-1)) err = %v, want ErrInvalidArgument", err)
+	}
+}
+
+func TestEmbeddingClient_CapabilitiesReturnsCachedClone(t *testing.T) {
+	c := &EmbeddingClient{
+		cfg: clientConfig{modelPath: "virtual-embed.litertlm"},
+		caps: &ModelCapabilities{
+			Path:                "virtual-embed.litertlm",
+			ModelType:           ModelTypeEmbedding,
+			SupportedModalities: []Modality{ModalityText, ModalityVision},
+			ModalityBackends: map[Modality][]BackendType{
+				ModalityVision: {BackendTypeCPU},
+			},
+		},
+	}
+	got1, err := c.Capabilities()
+	if err != nil {
+		t.Fatalf("Capabilities 1: %v", err)
+	}
+	got1.SupportedModalities[0] = ModalityAudio
+	got1.ModalityBackends[ModalityVision][0] = BackendTypeGPU
+
+	got2, err := c.Capabilities()
+	if err != nil {
+		t.Fatalf("Capabilities 2: %v", err)
+	}
+	if got2.SupportedModalities[0] != ModalityText || got2.ModalityBackends[ModalityVision][0] != BackendTypeCPU {
+		t.Errorf("cached EmbeddingClient caps mutated: %+v", got2)
+	}
 }

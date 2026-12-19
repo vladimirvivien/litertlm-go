@@ -272,4 +272,20 @@ func TestWithConfigFile_EmbeddingFields(t *testing.T) {
 	if dbgCfg.enableDebugger == nil || !*dbgCfg.enableDebugger {
 		t.Errorf("enableDebugger = %v, want true", dbgCfg.enableDebugger)
 	}
+
+	ergoPath := filepath.Join(tmp, "ergo_config.json")
+	if err := os.WriteFile(ergoPath, []byte(`{"default":{"auto_modalities":true,"max_queue_depth":2}}`), 0o600); err != nil {
+		t.Fatalf("WriteFile ergo: %v", err)
+	}
+	ergoCfg := clientConfig{}
+	WithConfigFile(ergoPath, "")(&ergoCfg)
+	if ergoCfg.err != nil {
+		t.Fatalf("unexpected error: %v", ergoCfg.err)
+	}
+	if !ergoCfg.autoModalities {
+		t.Errorf("autoModalities = false, want true")
+	}
+	if ergoCfg.maxQueueDepth == nil || *ergoCfg.maxQueueDepth != 2 {
+		t.Errorf("maxQueueDepth = %v, want 2", ergoCfg.maxQueueDepth)
+	}
 }

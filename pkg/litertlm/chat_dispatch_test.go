@@ -601,3 +601,140 @@ func BenchmarkDispatch(b *testing.B) {
 		})
 	}
 }
+
+func TestDispatch_ToolObserverLifecycleAndPolicies(t *testing.T) {
+	add, err := NewTool("add", "add two ints", func(_ context.Context, in addIn) (addOut, error) {
+		return addOut{Sum: in.A + in.B}, nil
+	})
+	if err != nil {
+		t.Fatalf("NewTool add: %v", err)
+	}
+	wantErr := errors.New("temporary failure")
+	informFail, err := NewTool("inform_fail", "fails with inform", func(_ context.Context, _ addIn) (addOut, error) {
+		return addOut{}, wantErr
+	}, WithToolPolicy(ToolPolicyInformOnError))
+	if err != nil {
+		t.Fatalf("NewTool inform_fail: %v", err)
+	}
+	hardFail, err := NewTool("hard_fail", "fails hard", func(_ context.Context, _ addIn) (addOut, error) {
+		return addOut{}, wantErr
+	})
+	if err != nil {
+		t.Fatalf("NewTool hard_fail: %v", err)
+	}
+
+	t.Run("multi_hop_and_inform_on_error", func(t *testing.T) {
+		var events []ToolEvent
+		cfg := chatConfig{}
+		WithToolObserver(func(ev ToolEvent) {
+			events = append(events, ev)
+		})(&cfg)
+
+		reg, _ := buildToolRegistry([]ToolDefinition{add, informFail})
+		ch := &Chat{tools: reg, toolObserver: &toolObserverSink{fn: cfg.toolObserver}}
+		transport := &fakeTransport{
+			replies: []string{
+				toolCallReply("add", map[string]any{"a": 2, "b": 3}),
+				toolCallReply("inform_fail", map[string]any{"a": 1, "b": 1}),
+				textReply("recovered"),
+			},
+		}
+		reply, sendErr := ch.send(context.Background(), transport, `{"role":"user","content":"go"}`, runtimeConfig{})
+		if sendErr != nil {
+			t.Fatalf("send: %v", sendErr)
+		}
+		if reply.Text() != "recovered" {
+			t.Fatalf("reply = %q, want recovered", reply.Text())
+		}
+		if len(events) != 4 {
+			t.Fatalf("events = %d, want 4: %+v", len(events), events)
+		}
+		if events[0].Kind != ToolEventCall || events[0].Hop != 1 || events[0].Call.Function.Name != "add" {
+			t.Errorf("events[0] = %+v", events[0])
+		}
+		if events[1].Kind != ToolEventResult || events[1].Hop != 1 || events[1].Err != nil || events[1].Informed || events[1].Result != (addOut{Sum: 5}) {
+			t.Errorf("events[1] = %+v", events[1])
+		}
+		if events[2].Kind != ToolEventCall || events[2].Hop != 2 || events[2].Call.Function.Name != "inform_fail" {
+			t.Errorf("events[2] = %+v", events[2])
+		}
+		if events[3].Kind != ToolEventResult || events[3].Hop != 2 || !errors.Is(events[3].Err, wantErr) || !events[3].Informed {
+			t.Errorf("events[3] = %+v", events[3])
+		}
+	})
+
+	t.Run("return_on_error", func(t *testing.T) {
+		var events []ToolEvent
+		reg, _ := buildToolRegistry([]ToolDefinition{hardFail})
+		ch := &Chat{tools: reg, toolObserver: &toolObserverSink{fn: func(ev ToolEvent) { events = append(events, ev) }}}
+		transport := &fakeTransport{
+			replies: []string{toolCallReply("hard_fail", map[string]any{"a": 1, "b": 2})},
+		}
+		_, sendErr := ch.send(context.Background(), transport, `{"role":"user","content":"go"}`, runtimeConfig{})
+		if !errors.Is(sendErr, wantErr) {
+			t.Fatalf("err = %v, want %v", sendErr, wantErr)
+		}
+		if len(events) != 2 || events[1].Kind != ToolEventResult || !errors.Is(events[1].Err, wantErr) || events[1].Informed {
+			t.Errorf("events = %+v", events)
+		}
+	})
+
+	t.Run("parallel_serialized_and_shared_sink", func(t *testing.T) {
+		// Unsynchronized slice append and non-atomic counter detect missing serialization under -race.
+		var events []ToolEvent
+		inCallback := 0
+		sink := &toolObserverSink{fn: func(ev ToolEvent) {
+			inCallback++
+			if inCallback != 1 {
+				t.Errorf("observer entered concurrently (depth=%d)", inCallback)
+			}
+			time.Sleep(time.Millisecond)
+			events = append(events, ev)
+			inCallback--
+		}}
+
+		body := func(_ context.Context, _ addIn) (addOut, error) {
+			time.Sleep(2 * time.Millisecond)
+			return addOut{Sum: 7}, nil
+		}
+		t1, _ := NewTool("p1", "", body)
+		t2, _ := NewTool("p2", "", body)
+		t3, _ := NewTool("p3", "", body)
+		reg, _ := buildToolRegistry([]ToolDefinition{t1, t2, t3})
+		parent := &Chat{tools: reg, toolObserver: sink}
+		// Cloned chats share the same *toolObserverSink pointer.
+		clone := &Chat{tools: reg, toolObserver: parent.toolObserver}
+
+		calls := multiToolCallReply(
+			struct {
+				Name string
+				Args map[string]any
+			}{"p1", map[string]any{"a": 0, "b": 0}},
+			struct {
+				Name string
+				Args map[string]any
+			}{"p2", map[string]any{"a": 0, "b": 0}},
+			struct {
+				Name string
+				Args map[string]any
+			}{"p3", map[string]any{"a": 0, "b": 0}},
+		)
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			tr := &fakeTransport{replies: []string{calls, textReply("p")}}
+			if _, err := parent.send(context.Background(), tr, `{}`, runtimeConfig{maxConcurrentTools: 4}); err != nil {
+				t.Errorf("parent send: %v", err)
+			}
+		})
+		wg.Go(func() {
+			tr := &fakeTransport{replies: []string{calls, textReply("c")}}
+			if _, err := clone.send(context.Background(), tr, `{}`, runtimeConfig{maxConcurrentTools: 4}); err != nil {
+				t.Errorf("clone send: %v", err)
+			}
+		})
+		wg.Wait()
+		if len(events) != 12 {
+			t.Errorf("events = %d, want 12", len(events))
+		}
+	})
+}

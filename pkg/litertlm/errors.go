@@ -57,6 +57,9 @@ var (
 	ErrUnauthenticated    = errors.New("unauthenticated")
 )
 
+// ErrBusy indicates that a client's bounded inference queue is full.
+var ErrBusy = errors.New("litertlm: inference queue is full")
+
 var statusCodeNames = [...]string{
 	StatusOk:                 "OK",
 	StatusCancelled:          "Cancelled",

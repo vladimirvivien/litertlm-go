@@ -118,3 +118,62 @@ func TestResponse_Benchmark(t *testing.T) {
 		t.Errorf("nil Response Benchmark() should be nil")
 	}
 }
+
+func TestBenchmark_RollupHelpers(t *testing.T) {
+	var nilBench *Benchmark
+	if got := nilBench.TotalPrefillTokens(); got != 0 {
+		t.Errorf("nil TotalPrefillTokens() = %d, want 0", got)
+	}
+	if got := nilBench.TotalDecodeTokens(); got != 0 {
+		t.Errorf("nil TotalDecodeTokens() = %d, want 0", got)
+	}
+	if got := nilBench.LastPrefillTokensPerSec(); got != 0 {
+		t.Errorf("nil LastPrefillTokensPerSec() = %v, want 0", got)
+	}
+	if got := nilBench.LastDecodeTokensPerSec(); got != 0 {
+		t.Errorf("nil LastDecodeTokensPerSec() = %v, want 0", got)
+	}
+
+	empty := &Benchmark{}
+	if empty.TotalPrefillTokens() != 0 || empty.TotalDecodeTokens() != 0 ||
+		empty.LastPrefillTokensPerSec() != 0 || empty.LastDecodeTokensPerSec() != 0 {
+		t.Errorf("empty Benchmark rollups should all be zero: %+v", empty)
+	}
+
+	b := &Benchmark{
+		PrefillTokenCounts:  []int{16, 32, 8},
+		DecodeTokenCounts:   []int{50, 75},
+		PrefillTokensPerSec: []float64{300.0, 320.5},
+		DecodeTokensPerSec:  []float64{20.0, 24.25},
+	}
+	if got := b.TotalPrefillTokens(); got != 56 {
+		t.Errorf("TotalPrefillTokens() = %d, want 56", got)
+	}
+	if got := b.TotalDecodeTokens(); got != 125 {
+		t.Errorf("TotalDecodeTokens() = %d, want 125", got)
+	}
+	if got := b.LastPrefillTokensPerSec(); got != 320.5 {
+		t.Errorf("LastPrefillTokensPerSec() = %v, want 320.5", got)
+	}
+	if got := b.LastDecodeTokensPerSec(); got != 24.25 {
+		t.Errorf("LastDecodeTokensPerSec() = %v, want 24.25", got)
+	}
+}
+
+func TestChat_BenchmarkGuards(t *testing.T) {
+	var nilChat *Chat
+	if _, err := nilChat.Benchmark(); err == nil {
+		t.Error("nil Chat.Benchmark() should return an error")
+	}
+
+	closed := &Chat{closed: true, benchmarkEnabled: true}
+	if _, err := closed.Benchmark(); err == nil {
+		t.Error("closed Chat.Benchmark() should return an error")
+	}
+
+	disabled := &Chat{conv: Conversation(1), benchmarkEnabled: false}
+	b, err := disabled.Benchmark()
+	if err != nil || b != nil {
+		t.Errorf("disabled Chat.Benchmark() = (%v, %v), want (nil, nil)", b, err)
+	}
+}

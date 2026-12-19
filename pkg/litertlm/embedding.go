@@ -474,9 +474,13 @@ type EmbeddingClient struct {
 	cfg      clientConfig
 	settings EmbeddingEngineSettings
 	engine   EmbeddingEngine
+	gate     *boundedGate
 
 	mu     sync.RWMutex
 	closed bool
+
+	capsMu sync.Mutex
+	caps   *ModelCapabilities
 }
 
 // NewEmbeddingClient loads the LiteRT-LM library, applies opts, and initializes a
@@ -512,6 +516,12 @@ func NewEmbeddingClient(ctx context.Context, opts ...Option) (*EmbeddingClient, 
 func validateEmbeddingClientConfig(cfg *clientConfig) error {
 	if cfg.modelFD != nil {
 		return fmt.Errorf("litertlm: NewEmbeddingClient: file-descriptor loading is not supported for embedding engines: %w", ErrInvalidArgument)
+	}
+	if cfg.maxQueueDepth != nil && *cfg.maxQueueDepth < 0 {
+		return fmt.Errorf("litertlm: NewEmbeddingClient: %w: WithMaxQueueDepth must be >= 0 (got %d)", ErrInvalidArgument, *cfg.maxQueueDepth)
+	}
+	if needsAutoModalities(cfg) && cfg.modelPath == "" {
+		return fmt.Errorf("litertlm: NewEmbeddingClient: %w: WithAutoModalities / \"auto\" modality backend requires a file path model source", ErrInvalidArgument)
 	}
 	unsupported := func(opt string) error {
 		return fmt.Errorf("litertlm: NewEmbeddingClient: %w: %s is not supported by embedding engines", ErrInvalidArgument, opt)
@@ -565,10 +575,13 @@ func validateEmbeddingClientConfig(cfg *clientConfig) error {
 
 func buildEmbeddingClient(cfg clientConfig) (*EmbeddingClient, error) {
 	cAPIBackend := translateBackend(cfg.backend)
-	cAPIVision := translateBackendPtr(cfg.visionBackend)
-	cAPIAudio := translateBackendPtr(cfg.audioBackend)
 
 	if err := Load(cfg.libPath, cAPIBackend, cfg.libName); err != nil {
+		return nil, fmt.Errorf("litertlm: NewEmbeddingClient: %w", err)
+	}
+
+	cAPIVision, cAPIAudio, caps, err := resolveClientModalities(&cfg, cAPIBackend)
+	if err != nil {
 		return nil, fmt.Errorf("litertlm: NewEmbeddingClient: %w", err)
 	}
 
@@ -591,6 +604,8 @@ func buildEmbeddingClient(cfg clientConfig) (*EmbeddingClient, error) {
 		cfg:      cfg,
 		settings: settings,
 		engine:   engine,
+		gate:     newBoundedGate(cfg.maxQueueDepth),
+		caps:     caps,
 	}, nil
 }
 
@@ -667,6 +682,13 @@ func (c *EmbeddingClient) Close() error {
 	return nil
 }
 
+func (c *EmbeddingClient) acquireGate(ctx context.Context) (func(), error) {
+	if c == nil {
+		return func() {}, nil
+	}
+	return c.gate.acquire(ctx)
+}
+
 func (c *EmbeddingClient) withEngine(fn func(EmbeddingEngine) error) error {
 	if c == nil {
 		return fmt.Errorf("litertlm: EmbeddingClient is nil")
@@ -701,12 +723,24 @@ func (c *EmbeddingClient) Settings() EmbeddingEngineSettings {
 	return c.settings
 }
 
-// Capabilities inspects metadata and capabilities of the client's model file.
+// Capabilities returns a defensive copy of the model capabilities and metadata
+// for the client's model file. The snapshot is cached on the client (populated
+// at open time when WithAutoModalities or "auto" modality backends are used,
+// or lazily on the first Capabilities call).
 func (c *EmbeddingClient) Capabilities() (*ModelCapabilities, error) {
 	if c == nil || c.cfg.modelPath == "" {
 		return nil, fmt.Errorf("litertlm: capabilities inspection requires a model path")
 	}
-	return InspectModel(c.cfg.modelPath)
+	c.capsMu.Lock()
+	defer c.capsMu.Unlock()
+	if c.caps == nil {
+		caps, err := InspectModel(c.cfg.modelPath)
+		if err != nil {
+			return nil, err
+		}
+		c.caps = caps
+	}
+	return c.caps.Clone(), nil
 }
 
 // Embed computes a single text embedding vector.
@@ -721,6 +755,11 @@ func (c *EmbeddingClient) EmbedMulti(ctx context.Context, parts []Part, opts ...
 			return nil, err
 		}
 	}
+	release, err := c.acquireGate(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	var vals []float32
 	if err := c.withEngine(func(engine EmbeddingEngine) error {
 		inputs, err := partsToInputData(parts)
@@ -773,6 +812,11 @@ func (c *EmbeddingClient) EmbedMultiBatch(ctx context.Context, batch [][]Part, o
 	if len(batch) == 0 {
 		return nil, fmt.Errorf("litertlm: EmbedMultiBatch: empty batch")
 	}
+	release, err := c.acquireGate(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	var vecs [][]float32
 	if err := c.withEngine(func(engine EmbeddingEngine) error {
 		totalParts := 0

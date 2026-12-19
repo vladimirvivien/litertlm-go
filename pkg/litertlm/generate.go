@@ -65,6 +65,18 @@ func (c *Client) prepareConversationCall(ctx context.Context, parts []Part, cfg 
 // and returns the assistant's text plus a benchmark snapshot when the Client
 // was constructed with WithBenchmarkEnabled.
 func (c *Client) runConversation(ctx context.Context, parts []Part, cfg runtimeConfig) (string, *Benchmark, error) {
+	if cfg.hasPendingMessage {
+		return "", nil, fmt.Errorf("litertlm: WithHasPendingMessage is only supported on Chat: %w", ErrInvalidArgument)
+	}
+	release, err := c.acquireGate(ctx)
+	if err != nil {
+		return "", nil, err
+	}
+	defer release()
+	return c.runConversationUngated(ctx, parts, cfg)
+}
+
+func (c *Client) runConversationUngated(ctx context.Context, parts []Part, cfg runtimeConfig) (string, *Benchmark, error) {
 	msgJSON, optArgs, conv, convCfg, err := c.prepareConversationCall(ctx, parts, cfg)
 	if err != nil {
 		return "", nil, err
@@ -151,6 +163,12 @@ func (c *Client) streamConversation(ctx context.Context, parts []Part, cfg runti
 			yield(Chunk{}, fmt.Errorf("litertlm: WithHasPendingMessage is only supported on Chat: %w", ErrInvalidArgument))
 			return
 		}
+		release, err := c.acquireGate(ctx)
+		if err != nil {
+			yield(Chunk{}, err)
+			return
+		}
+		defer release()
 
 		msgJSON, optArgs, conv, convCfg, err := c.prepareConversationCall(ctx, parts, cfg)
 		if err != nil {
