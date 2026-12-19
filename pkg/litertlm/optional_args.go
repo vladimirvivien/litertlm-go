@@ -95,3 +95,14 @@ func (o OptionalArgs) SetToolChoice(toolChoiceJSON string) error {
 	runtime.KeepAlive(ptr)
 	return err
 }
+
+// SetHasPendingMessage configures multi-prefill mode for this turn (requires
+// LiteRT-LM C API 1.2.0+). When true, the message is prefilled into the KV
+// cache without decoding and the turn ends with FinishReasonAppended.
+func (o OptionalArgs) SetHasPendingMessage(pending bool) error {
+	if err := requireAPIVersion(1, 2); err != nil {
+		return err
+	}
+	return setHandleBool(o, "optional args", conversationOptionalArgsSetHasPendingMessageFunc,
+		"conversation_optional_args_set_has_pending_message", pending)
+}

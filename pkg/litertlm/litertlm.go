@@ -66,7 +66,8 @@ var libByBackend = map[string]string{
 
 // baseOptionalLibs are plugin / accelerator libraries that may accompany
 // legacy builds. C API 1.0+ builds bundle dependencies inside liblitert-lm,
-// so absence of these libraries is ignored.
+// so absence of these libraries is ignored. GemmaModelConstraintProvider is
+// legacy-only (LLGuidance is bundled and default in C API 1.2.0+).
 var baseOptionalLibs = []string{
 	"GemmaModelConstraintProvider",
 	"webgpu_dawn",

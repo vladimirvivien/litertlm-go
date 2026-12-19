@@ -41,6 +41,11 @@ func (ch *Chat) effectiveMaxHops() int {
 	return cmp.Or(ch.maxToolHops, defaultMaxToolHops)
 }
 
+type streamMeta struct {
+	finishReason      string
+	executorStatsJSON string
+}
+
 func (ch *Chat) streamWithDispatch(ctx context.Context, transport chatTransport, msgJSON string, cfg runtimeConfig, yield func(Chunk, error) bool) {
 	optArgs, err := buildOptionalArgs(cfg)
 	if err != nil {
@@ -53,7 +58,7 @@ func (ch *Chat) streamWithDispatch(ctx context.Context, transport chatTransport,
 
 	for hop := 0; ; hop++ {
 		var calls []ToolCall
-		cancelled, streamErr := ch.streamOne(ctx, transport, msgJSON, optArgs, &calls, yield)
+		cancelled, meta, streamErr := ch.streamOne(ctx, transport, msgJSON, optArgs, &calls, yield)
 		if cancelled || streamErr != nil {
 			if streamErr != nil {
 				yield(Chunk{}, streamErr)
@@ -62,7 +67,12 @@ func (ch *Chat) streamWithDispatch(ctx context.Context, transport chatTransport,
 		}
 
 		if len(calls) == 0 {
-			yield(Chunk{Text: "", Final: true}, nil)
+			yield(Chunk{
+				Text:          "",
+				Final:         true,
+				FinishReason:  meta.finishReason,
+				ExecutorStats: parseExecutorStatsString(meta.executorStatsJSON),
+			}, nil)
 			return
 		}
 
@@ -84,12 +94,13 @@ func (ch *Chat) streamWithDispatch(ctx context.Context, transport chatTransport,
 	}
 }
 
-func (ch *Chat) streamOne(ctx context.Context, transport chatTransport, msgJSON string, opts OptionalArgs, calls *[]ToolCall, yield func(Chunk, error) bool) (bool, error) {
+func (ch *Chat) streamOne(ctx context.Context, transport chatTransport, msgJSON string, opts OptionalArgs, calls *[]ToolCall, yield func(Chunk, error) bool) (bool, streamMeta, error) {
 	stop := wireCancel(ctx, transport.Cancel)
 	defer stop()
 
 	chOut := transport.SendMessageStreamCh(msgJSON, "", opts)
 	cancelled := false
+	var meta streamMeta
 	var streamErr error
 
 	for sc := range chOut {
@@ -102,6 +113,10 @@ func (ch *Chat) streamOne(ctx context.Context, transport chatTransport, msgJSON 
 		}
 		if cancelled {
 			continue
+		}
+		if sc.Final {
+			meta.finishReason = sc.FinishReason
+			meta.executorStatsJSON = sc.ExecutorStatsJSON
 		}
 		text, chunkCalls := extractStreamEnvelope(sc.Text)
 		if len(chunkCalls) > 0 {
@@ -117,9 +132,9 @@ func (ch *Chat) streamOne(ctx context.Context, transport chatTransport, msgJSON 
 		}
 	}
 	if streamErr != nil {
-		return false, streamErr
+		return false, streamMeta{}, streamErr
 	}
-	return cancelled, nil
+	return cancelled, meta, nil
 }
 
 func (ch *Chat) send(ctx context.Context, transport chatTransport, msgJSON string, cfg runtimeConfig) (*Reply, error) {

@@ -43,27 +43,11 @@ func TestLive_Phase3b_ExperimentalAndVersionGates(t *testing.T) {
 	}
 	defer func() { _ = chat.Close() }()
 
-	chatDir, err := chat.DebugCaptureDir()
-	if err != nil {
-		t.Fatalf("Chat.DebugCaptureDir: %v", err)
-	}
-	if chatDir != "" {
-		t.Errorf("expected empty Chat.DebugCaptureDir when debugger disabled, got %q", chatDir)
-	}
-
 	sess, err := client.Engine().NewSession(0)
 	if err != nil {
 		t.Fatalf("NewSession: %v", err)
 	}
 	defer sess.Delete()
-
-	sessDir, err := sess.DebugCaptureDir()
-	if err != nil {
-		t.Fatalf("Session.DebugCaptureDir: %v", err)
-	}
-	if sessDir != "" {
-		t.Errorf("expected empty Session.DebugCaptureDir when debugger disabled, got %q", sessDir)
-	}
 
 	_, minorVer, _, verErr := litertlm.APIVersion()
 	if verErr != nil {
@@ -80,6 +64,12 @@ func TestLive_Phase3b_ExperimentalAndVersionGates(t *testing.T) {
 			}
 		}
 
+		_, chatDirErr := chat.DebugCaptureDir()
+		assertCUnimplemented("Chat.DebugCaptureDir", chatDirErr)
+
+		_, sessDirErr := sess.DebugCaptureDir()
+		assertCUnimplemented("Session.DebugCaptureDir", sessDirErr)
+
 		assertCUnimplemented("SetEnableDebugger", client.Settings().SetEnableDebugger(true))
 
 		dummyFetcher := litertlm.RangeFetcherFunc(func(context.Context, uint64, uint64, io.Writer) error { return nil })
@@ -92,6 +82,22 @@ func TestLive_Phase3b_ExperimentalAndVersionGates(t *testing.T) {
 		_, cacheErr := litertlm.SyncModelCache(ctx, t.TempDir(), "test-model", dummyFetcher)
 		assertCUnimplemented("SyncModelCache", cacheErr)
 		return
+	}
+
+	chatDir, err := chat.DebugCaptureDir()
+	if err != nil {
+		t.Fatalf("Chat.DebugCaptureDir: %v", err)
+	}
+	if chatDir != "" {
+		t.Errorf("expected empty Chat.DebugCaptureDir when debugger disabled, got %q", chatDir)
+	}
+
+	sessDir, err := sess.DebugCaptureDir()
+	if err != nil {
+		t.Fatalf("Session.DebugCaptureDir: %v", err)
+	}
+	if sessDir != "" {
+		t.Errorf("expected empty Session.DebugCaptureDir when debugger disabled, got %q", sessDir)
 	}
 
 	// C API 1.1.0+ live verification: debugger captures and differential ModelSync.
@@ -163,7 +169,6 @@ func TestLive_Phase3b_ExperimentalAndVersionGates(t *testing.T) {
 	syncCache := t.TempDir()
 	cachedPath, err := litertlm.SyncModelCache(ctx, syncCache, "ci-sync-model", fetcher,
 		litertlm.WithModelSyncLib(libDir),
-		litertlm.WithOfflineFallback(true),
 	)
 	if err != nil {
 		t.Fatalf("SyncModelCache: %v", err)
@@ -177,7 +182,6 @@ func TestLive_Phase3b_ExperimentalAndVersionGates(t *testing.T) {
 	})
 	offlinePath, err := litertlm.SyncModelCache(ctx, syncCache, "ci-sync-model", timeoutFetcher,
 		litertlm.WithModelSyncLib(libDir),
-		litertlm.WithOfflineFallback(true),
 	)
 	if err != nil {
 		t.Fatalf("SyncModelCache offline fallback: %v", err)

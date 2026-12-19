@@ -401,3 +401,54 @@ func TestNew_WithModelEmptyFallsBackToEnv(t *testing.T) {
 		t.Errorf("WithModel(\"\") cleared env fallback instead of restoring LITERTLM_MODEL: %v", err)
 	}
 }
+
+func TestMarshalBackendPtrs_EmptyReturnsNil(t *testing.T) {
+	b, v, a, err := marshalBackendPtrs("", nil, nil)
+	if err != nil {
+		t.Fatalf("marshalBackendPtrs: %v", err)
+	}
+	if b != nil || v != nil || a != nil {
+		t.Errorf("got (%v, %v, %v), want (nil, nil, nil)", b, v, a)
+	}
+	if got := translateBackend(""); got != "" {
+		t.Errorf("translateBackend(\"\") = %q, want empty", got)
+	}
+}
+
+func TestDefaultBackend_RequiresCAPI120(t *testing.T) {
+	withStubAPIVersion(t, 1, 1, 0)
+
+	if _, err := NewEngineSettings("m.litertlm", "", nil, nil); !errors.Is(err, ErrUnimplemented) {
+		t.Errorf("NewEngineSettings(\"\") err = %v, want ErrUnimplemented on 1.1.0", err)
+	}
+	if _, err := NewEngineSettingsFromFD(3, "", nil, nil); !errors.Is(err, ErrUnimplemented) {
+		t.Errorf("NewEngineSettingsFromFD(\"\") err = %v, want ErrUnimplemented on 1.1.0", err)
+	}
+	if _, err := NewEmbeddingEngineSettings("m.litertlm", "", nil, nil); !errors.Is(err, ErrUnimplemented) {
+		t.Errorf("NewEmbeddingEngineSettings(\"\") err = %v, want ErrUnimplemented on 1.1.0", err)
+	}
+}
+
+func TestWithHasPendingMessage_RejectedByOneShotAPIs(t *testing.T) {
+	ctx := context.Background()
+	c := &Client{}
+
+	if _, err := c.Generate(ctx, "hi", WithHasPendingMessage(true)); !errors.Is(err, ErrInvalidArgument) {
+		t.Errorf("Generate(WithHasPendingMessage(true)) err = %v, want ErrInvalidArgument", err)
+	}
+	var streamErr error
+	for _, err := range c.GenerateStream(ctx, "hi", WithHasPendingMessage(true)) {
+		if err != nil {
+			streamErr = err
+		}
+	}
+	if !errors.Is(streamErr, ErrInvalidArgument) {
+		t.Errorf("GenerateStream(WithHasPendingMessage(true)) err = %v, want ErrInvalidArgument", streamErr)
+	}
+	type out struct {
+		Value string `json:"value"`
+	}
+	if _, err := GenerateData[out](ctx, c, "hi", WithHasPendingMessage(true)); !errors.Is(err, ErrInvalidArgument) {
+		t.Errorf("GenerateData(WithHasPendingMessage(true)) err = %v, want ErrInvalidArgument", err)
+	}
+}

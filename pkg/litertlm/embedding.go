@@ -14,11 +14,17 @@ import (
 )
 
 // NewEmbeddingEngineSettings constructs an EmbeddingEngineSettings handle.
-// vision and audio may be nil to let LiteRT-LM detect them from model assets.
-// Caller must Delete() the returned handle.
+// Passing "" for backend lets the engine select its default backend (requires
+// LiteRT-LM C API 1.2.0+). vision and audio may be nil to let LiteRT-LM detect
+// them from model assets. Caller must Delete() the returned handle.
 func NewEmbeddingEngineSettings(modelPath, backend string, vision, audio *string) (EmbeddingEngineSettings, error) {
 	if modelPath == "" {
 		return 0, fmt.Errorf("litertlm: embedding_engine_settings_create: model path required")
+	}
+	if backend == "" {
+		if err := requireAPIVersion(1, 2); err != nil {
+			return 0, err
+		}
 	}
 	pathPtr, err := cstr.BytePtrFromString(modelPath)
 	if err != nil {

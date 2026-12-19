@@ -2,6 +2,7 @@ package litertlm_test
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -110,6 +111,11 @@ func TestMultiTurn_ToolResultTurn(t *testing.T) {
 	}
 	reply, err := conv.SendMessage(string(toolMsg), "", litertlm.OptionalArgs(0))
 	if err != nil {
+		if errors.Is(err, litertlm.ErrInternal) || errors.Is(err, litertlm.ErrInvalidArgument) {
+			if _, renderErr := conv.RenderMessage(string(toolMsg)); renderErr != nil {
+				t.Skipf("model prompt template does not accept standalone tool-role envelopes: %v", err)
+			}
+		}
 		t.Fatalf("tool-result SendMessage: %v", err)
 	}
 	t.Logf("tool-result reply: %s", reply)

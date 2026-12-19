@@ -114,6 +114,7 @@ var (
 	conversationOptionalArgsSetThinkingConfigFunc          = &lazyFun{name: "litert_lm_conversation_optional_args_set_thinking_config", ret: &ffi.TypeSint32, args: argsPtrPtr}
 	conversationOptionalArgsSetConstraintFunc              = &lazyFun{name: "litert_lm_conversation_optional_args_set_constraint", ret: &ffi.TypeSint32, args: argsPtrSint32Ptr}
 	conversationOptionalArgsSetToolChoiceFunc              = &lazyFun{name: "litert_lm_conversation_optional_args_set_tool_choice", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	conversationOptionalArgsSetHasPendingMessageFunc       = &lazyFun{name: "litert_lm_conversation_optional_args_set_has_pending_message", ret: &ffi.TypeSint32, args: argsPtrUint8}
 
 	// ---- Logging ----
 	setMinLogLevelFunc = &lazyFun{name: "litert_lm_set_min_log_level", ret: &ffi.TypeSint32, args: argsSint32}
@@ -174,9 +175,12 @@ var (
 	sessionRunTextScoringFunc        = &lazyFun{name: "litert_lm_session_run_text_scoring", ret: &ffi.TypeSint32, args: argsPtrPtrSizeTUint8Ptr}
 
 	// ---- Stream Chunk ----
-	streamChunkGetTextFunc  = &lazyFun{name: "litert_lm_stream_chunk_get_text", ret: &ffi.TypeSint32, args: argsPtrPtr}
-	streamChunkIsFinalFunc  = &lazyFun{name: "litert_lm_stream_chunk_is_final", ret: &ffi.TypeSint32, args: argsPtrPtr}
-	streamChunkGetErrorFunc = &lazyFun{name: "litert_lm_stream_chunk_get_error", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	streamChunkGetTextFunc              = &lazyFun{name: "litert_lm_stream_chunk_get_text", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	streamChunkIsFinalFunc              = &lazyFun{name: "litert_lm_stream_chunk_is_final", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	streamChunkGetErrorFunc             = &lazyFun{name: "litert_lm_stream_chunk_get_error", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	streamChunkGetStatusCodeFunc        = &lazyFun{name: "litert_lm_stream_chunk_get_status_code", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	streamChunkGetFinishReasonFunc      = &lazyFun{name: "litert_lm_stream_chunk_get_finish_reason", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	streamChunkGetExecutorStatsJSONFunc = &lazyFun{name: "litert_lm_stream_chunk_get_executor_stats_json", ret: &ffi.TypeSint32, args: argsPtrPtr}
 
 	// ---- Responses ----
 	responsesDeleteFunc              = &lazyFun{name: "litert_lm_responses_delete", ret: &ffi.TypeVoid, args: argsPtr}
@@ -191,16 +195,17 @@ var (
 	responsesGetTokenLengthAtFunc    = &lazyFun{name: "litert_lm_responses_get_token_length_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
 
 	// ---- Benchmark info ----
-	benchmarkInfoDeleteFunc                   = &lazyFun{name: "litert_lm_benchmark_info_delete", ret: &ffi.TypeVoid, args: argsPtr}
-	benchmarkInfoGetTimeToFirstTokenFunc      = &lazyFun{name: "litert_lm_benchmark_info_get_time_to_first_token", ret: &ffi.TypeSint32, args: argsPtrPtr}
-	benchmarkInfoGetTotalInitTimeInSecondFunc = &lazyFun{name: "litert_lm_benchmark_info_get_total_init_time_in_second", ret: &ffi.TypeSint32, args: argsPtrPtr}
-	benchmarkInfoGetNumPrefillTurnsFunc       = &lazyFun{name: "litert_lm_benchmark_info_get_num_prefill_turns", ret: &ffi.TypeSint32, args: argsPtrPtr}
-	benchmarkInfoGetNumDecodeTurnsFunc        = &lazyFun{name: "litert_lm_benchmark_info_get_num_decode_turns", ret: &ffi.TypeSint32, args: argsPtrPtr}
-	benchmarkInfoGetPrefillTokenCountAtFunc   = &lazyFun{name: "litert_lm_benchmark_info_get_prefill_token_count_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
-	benchmarkInfoGetDecodeTokenCountAtFunc    = &lazyFun{name: "litert_lm_benchmark_info_get_decode_token_count_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
-	benchmarkInfoGetPrefillTokensPerSecAtFunc = &lazyFun{name: "litert_lm_benchmark_info_get_prefill_tokens_per_sec_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
-	benchmarkInfoGetDecodeTokensPerSecAtFunc  = &lazyFun{name: "litert_lm_benchmark_info_get_decode_tokens_per_sec_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
-	benchmarkInfoGetMaxNumTokensFunc          = &lazyFun{name: "litert_lm_benchmark_info_get_max_num_tokens", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	benchmarkInfoDeleteFunc                          = &lazyFun{name: "litert_lm_benchmark_info_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	benchmarkInfoGetTimeToFirstTokenFunc             = &lazyFun{name: "litert_lm_benchmark_info_get_time_to_first_token", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	benchmarkInfoGetTotalInitTimeInSecondFunc        = &lazyFun{name: "litert_lm_benchmark_info_get_total_init_time_in_second", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	benchmarkInfoGetInitToFirstTokenTimeInSecondFunc = &lazyFun{name: "litert_lm_benchmark_info_get_init_to_first_token_time_in_second", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	benchmarkInfoGetNumPrefillTurnsFunc              = &lazyFun{name: "litert_lm_benchmark_info_get_num_prefill_turns", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	benchmarkInfoGetNumDecodeTurnsFunc               = &lazyFun{name: "litert_lm_benchmark_info_get_num_decode_turns", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	benchmarkInfoGetPrefillTokenCountAtFunc          = &lazyFun{name: "litert_lm_benchmark_info_get_prefill_token_count_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
+	benchmarkInfoGetDecodeTokenCountAtFunc           = &lazyFun{name: "litert_lm_benchmark_info_get_decode_token_count_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
+	benchmarkInfoGetPrefillTokensPerSecAtFunc        = &lazyFun{name: "litert_lm_benchmark_info_get_prefill_tokens_per_sec_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
+	benchmarkInfoGetDecodeTokensPerSecAtFunc         = &lazyFun{name: "litert_lm_benchmark_info_get_decode_tokens_per_sec_at", ret: &ffi.TypeSint32, args: argsPtrSizeTPtr}
+	benchmarkInfoGetMaxNumTokensFunc                 = &lazyFun{name: "litert_lm_benchmark_info_get_max_num_tokens", ret: &ffi.TypeSint32, args: argsPtrPtr}
 
 	// ---- Conversation ----
 	conversationCreateFunc                = &lazyFun{name: "litert_lm_conversation_create", ret: &ffi.TypeSint32, args: argsPtrPtrPtr}
@@ -310,9 +315,6 @@ var (
 	modelSyncOptionsCreateFunc                   = &lazyFun{name: "litert_lm_model_sync_options_create", ret: &ffi.TypeSint32, args: argsPtr}
 	modelSyncOptionsDeleteFunc                   = &lazyFun{name: "litert_lm_model_sync_options_delete", ret: &ffi.TypeVoid, args: argsPtr}
 	modelSyncOptionsSetFullDownloadThresholdFunc = &lazyFun{name: "litert_lm_model_sync_options_set_full_download_threshold", ret: &ffi.TypeSint32, args: argsPtrDouble}
-	modelSyncOptionsSetCleanFunc                 = &lazyFun{name: "litert_lm_model_sync_options_set_clean", ret: &ffi.TypeSint32, args: argsPtrUint8}
-	modelSyncOptionsSetCheckDiskSpaceFunc        = &lazyFun{name: "litert_lm_model_sync_options_set_check_disk_space", ret: &ffi.TypeSint32, args: argsPtrUint8}
-	modelSyncOptionsSetAllowOfflineFallbackFunc  = &lazyFun{name: "litert_lm_model_sync_options_set_allow_offline_fallback", ret: &ffi.TypeSint32, args: argsPtrUint8}
 	modelSyncPlanCreateFromFileFunc              = &lazyFun{name: "litert_lm_model_sync_plan_create_from_file", ret: &ffi.TypeSint32, args: argsPtrPtrPtrPtrPtr}
 	modelSyncPlanDeleteFunc                      = &lazyFun{name: "litert_lm_model_sync_plan_delete", ret: &ffi.TypeVoid, args: argsPtr}
 	modelSyncPlanIsUpToDateFunc                  = &lazyFun{name: "litert_lm_model_sync_plan_is_up_to_date", ret: &ffi.TypeSint32, args: argsPtrPtr}

@@ -1,9 +1,9 @@
 # Staging & Building LiteRT-LM C Shared Libraries (Linux & macOS)
 
-`litertlm-go` loads the unified `liblitert-lm` shared library (`liblitert-lm.so` on Linux, `liblitert-lm.dylib` or `libCLiteRTLM_mac.dylib` on macOS) targeting LiteRT-LM **v0.20.1** (C API `1.1.0`) with **v0.19.1** (C API `1.0.0`) as the minimum supported baseline. Official prebuilt shared libraries for **v0.20.1** are distributed in `litert_lm_c_api-1.1.0.zip` (Linux `x86_64`/`arm64`, macOS `arm64`, Windows `x86_64`, and Android) and `CLiteRTLM_mac.xcframework.zip` (universal `arm64`/`x86_64` macOS).
+`litertlm-go` loads the unified `liblitert-lm` shared library (`liblitert-lm.so` on Linux, `liblitert-lm.dylib` or `libCLiteRTLM_mac.dylib` on macOS) targeting LiteRT-LM **v0.21.0** (C API `1.2.0`) with **v0.19.1** (C API `1.0.0`) as the minimum supported baseline. Official prebuilt shared libraries for **v0.21.0** are distributed in `litert_lm_c_api-1.2.0.zip` (Linux `x86_64`/`arm64`, macOS `arm64`, Windows `x86_64`/`arm64`, and Android) and `CLiteRTLM_mac.xcframework.zip` (universal `arm64`/`x86_64` macOS).
 
 > [!NOTE]
-> C API `1.1.0` capabilities (`ModelSync`, `WithToolChoice`, `WithSelectedSignatures`, and `WithDebuggerEnabled`) require a `v0.20.0+` runtime library (`v0.20.1` is staged by default). On macOS, avoid `litert_lm_macos_arm64.tar.gz` — it only contains the CLI tool and auxiliary plugins.
+> C API `1.2.0` capabilities (`WithHasPendingMessage`, `FinishReason`, `ExecutorStats`, canonical stream chunk status codes, `InitToFirstToken`, and `WithBackend("")` engine-default backend selection) require a `v0.21.0+` runtime library (`v0.21.0` is staged by default). C API `1.1.0` capabilities (`ModelSync`, `WithToolChoice`, `WithSelectedSignatures`, and `WithDebuggerEnabled`) require `v0.20.0+`. On macOS, avoid `litert_lm_macos_arm64.tar.gz` — it only contains the CLI tool and auxiliary plugins.
 
 ---
 
@@ -26,7 +26,7 @@ import (
 )
 
 func main() {
-    // Passing "" automatically selects v0.20.1 for the host platform.
+    // Passing "" automatically selects v0.21.0 for the host platform.
     libDir, err := litertlm.FetchLib(context.Background(), runtime.GOOS, runtime.GOARCH, "")
     if err != nil {
         log.Fatalf("FetchLib failed: %v", err)
@@ -37,22 +37,22 @@ func main() {
 
 ### Option B: Manual Download
 
-1. Download the prebuilt archive for your platform from [LiteRT-LM v0.20.1](https://github.com/google-ai-edge/LiteRT-LM/releases/tag/v0.20.1):
-   * **Linux (`x86_64`/`arm64`) & Apple Silicon macOS (`arm64`):** `litert_lm_c_api-1.1.0.zip`
+1. Download the prebuilt archive for your platform from [LiteRT-LM v0.21.0](https://github.com/google-ai-edge/LiteRT-LM/releases/tag/v0.21.0):
+   * **Linux (`x86_64`/`arm64`) & Apple Silicon macOS (`arm64`):** `litert_lm_c_api-1.2.0.zip`
    * **Intel macOS (`x86_64`) / Universal macOS:** `CLiteRTLM_mac.xcframework.zip`
 2. Extract the platform shared library into a local staging directory (e.g., `~/include/litertlm/lib`):
    ```bash
    mkdir -p ~/include/litertlm/lib
 
-   # Linux x86_64 (v0.20.1):
-   unzip litert_lm_c_api-1.1.0.zip -d /tmp/litert_lm_c_api
+   # Linux x86_64 (v0.21.0):
+   unzip litert_lm_c_api-1.2.0.zip -d /tmp/litert_lm_c_api
    cp /tmp/litert_lm_c_api/lib/linux_x86_64/liblitert-lm.so ~/include/litertlm/lib/
 
-   # macOS arm64 (v0.20.1 C API zip):
-   unzip litert_lm_c_api-1.1.0.zip -d /tmp/litert_lm_c_api
+   # macOS arm64 (v0.21.0 C API zip):
+   unzip litert_lm_c_api-1.2.0.zip -d /tmp/litert_lm_c_api
    cp /tmp/litert_lm_c_api/lib/macos_arm64/liblitert-lm.dylib ~/include/litertlm/lib/
 
-   # macOS arm64 / x86_64 universal (v0.20.1 XCFramework):
+   # macOS arm64 / x86_64 universal (v0.21.0 XCFramework):
    unzip CLiteRTLM_mac.xcframework.zip -d /tmp/CLiteRTLM_mac
    cp /tmp/CLiteRTLM_mac/CLiteRTLM_mac.xcframework/macos-arm64_x86_64/libCLiteRTLM_mac.dylib ~/include/litertlm/lib/liblitert-lm.dylib
    ```
@@ -97,7 +97,7 @@ If you are modifying the C++ engine or building custom operator extensions, you 
 ```bash
 git clone https://github.com/google-ai-edge/LiteRT-LM.git
 cd LiteRT-LM
-git checkout v0.20.1 # or v0.19.1 for C API 1.0.0 baseline
+git checkout v0.21.0 # or v0.19.1 for C API 1.0.0 baseline
 git lfs install --local
 git lfs pull
 ```
@@ -109,9 +109,6 @@ Upstream provides the unified C-API target `//c:litert-lm`:
 ```bash
 bazelisk build //c:litert-lm
 ```
-
-> [!NOTE]
-> If building from exact tag `v0.20.0` or `v0.20.1` on Linux with Control Flow Integrity (CFI) enabled or expecting `DT_SONAME` on `liblitert-lm.so` / `ModelSync` range-fetcher callbacks, include the post-`v0.20` upstream `c/model_sync.cc` (`AdaptFetcher` no-CFI) and `DT_SONAME` fixes from `main`.
 
 ### Step 3: Stage Built Binaries
 

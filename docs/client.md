@@ -35,7 +35,7 @@ Use functional options to specify environment and inference engine settings.
 | `WithLibName(name)`     | Override main shared library short-name (default `"litert-lm"`). Empty → `$LITERTLM_LIB_NAME`. |
 | `WithModel(path)`       | Path to a `.litertlm` file. Empty → `$LITERTLM_MODEL`.                |
 | `WithModelFD(fd)`       | Raw file descriptor of the model file (unsupported on Windows).       |
-| `WithBackend(b)`        | `"cpu"` (default), `"gpu"` (`"apple"` / `"metal"` normalize to `"gpu"`), or `"ynnpack"` (sets CPU + enables YNNPACK delegation when `WithYNNPACK` is unset). |
+| `WithBackend(b)`        | `"cpu"` (default), `"gpu"` (`"apple"` / `"metal"` normalize to `"gpu"`), `"ynnpack"` (sets CPU + enables YNNPACK delegation when `WithYNNPACK` is unset), or `""` to let the engine pick its default backend (requires C API `1.2.0+`; returns `ErrUnimplemented` on earlier runtimes). |
 | `WithVisionBackend(b)`  | Optional extra backend for vision inputs.                             |
 | `WithAudioBackend(b)`   | Optional extra backend for audio inputs.                              |
 
@@ -175,8 +175,10 @@ for chunk, err := range client.GenerateStream(ctx, prompt) {
 
 ```go
 type Chunk struct {
-    Text  string
-    Final bool
+    Text          string
+    Final         bool
+    FinishReason  string         // Set on Final chunk (C API 1.2.0+)
+    ExecutorStats *ExecutorStats // Optional metrics on Final chunk (C API 1.2.0+)
 }
 ```
 

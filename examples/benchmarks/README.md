@@ -23,6 +23,7 @@ fields read as zero.
 | Flag | Default | Description |
 |---|---|---|
 | `-model` | (required) | Path to `.litertlm` model file. |
+| `-get-lib` | `""` | Download LiteRT-LM shared library version if set (e.g. `v0.21.0`). |
 | `-lib` | `$LITERTLM_LIB` | Directory holding the shared libraries. |
 | `-backend` | `cpu` | `cpu` or `gpu`. |
 | `-prompt` | `"The capital of France is"` | Completion-style prompt; `Generate` does not apply the chat template. |
@@ -43,6 +44,7 @@ Gemma 4 E2B, CPU, `-turns 1`:
  Paris.
 --- *Benchmark (Go) ---
   Total init time:     517.7532ms
+  Init to first token: 983.115ms
   Time to first token: 465.361966ms
   Prefill turns: 1   Decode turns: 1
   Prefill turn 0: 14.7 tok/s (6 tokens)
@@ -51,15 +53,14 @@ Gemma 4 E2B, CPU, `-turns 1`:
 === Low-level (Session.BenchmarkInfo) ===
  Paris.
 --- BenchmarkInfo (C handle) ---
+  Init to first token: 0.983s
   Time to first token: 0.403s
   Prefill turns: 1   Decode turns: 1
   Prefill turn 0: 16.6 tok/s (6 tokens)
   Decode  turn 0: 24.2 tok/s (3 tokens)
 ```
 
-`Total init time` is the one-time engine initialisation cost; the
-C-side `BenchmarkInfo` exposes it via separate accessors not
-printed here.
+`Total init time` is the one-time engine initialisation cost; `Init to first token` measures cold-start elapsed time from engine initialization to completion of the first decode step (C API `1.2.0+`, `0` on earlier runtimes).
 
 The two paths share an `Engine` (the low-level section uses
 `client.Engine().NewSession(0)`), so the model file is loaded once.

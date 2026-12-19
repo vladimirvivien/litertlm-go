@@ -48,9 +48,6 @@ type ModelSyncOption func(*modelSyncConfig)
 type modelSyncConfig struct {
 	libPath               string
 	fullDownloadThreshold *float64
-	clean                 *bool
-	checkDiskSpace        *bool
-	allowOfflineFallback  *bool
 	err                   error
 }
 
@@ -72,25 +69,6 @@ func WithFullDownloadThreshold(threshold float64) ModelSyncOption {
 		}
 		c.fullDownloadThreshold = new(threshold)
 	}
-}
-
-// WithCleanSync configures whether the existing local model is deleted before
-// downloading when disk space is constrained.
-func WithCleanSync(clean bool) ModelSyncOption {
-	return func(c *modelSyncConfig) { c.clean = new(clean) }
-}
-
-// WithCheckDiskSpace toggles pre-flight free disk space verification before
-// staging downloads.
-func WithCheckDiskSpace(check bool) ModelSyncOption {
-	return func(c *modelSyncConfig) { c.checkDiskSpace = new(check) }
-}
-
-// WithOfflineFallback configures whether SyncModelCache returns an existing
-// valid cached model when remote fetches fail with ErrUnavailable or
-// ErrDeadlineExceeded.
-func WithOfflineFallback(allow bool) ModelSyncOption {
-	return func(c *modelSyncConfig) { c.allowOfflineFallback = new(allow) }
 }
 
 // WithModelSyncLib overrides the native library directory used when PlanModelSync,
@@ -257,24 +235,6 @@ func (o ModelSyncOptionsHandle) SetFullDownloadThreshold(threshold float64) erro
 		"model_sync_options_set_full_download_threshold", threshold)
 }
 
-// SetClean toggles removing the local model upfront when disk space is limited.
-func (o ModelSyncOptionsHandle) SetClean(clean bool) error {
-	return setHandleBool(o, "model sync options", modelSyncOptionsSetCleanFunc,
-		"model_sync_options_set_clean", clean)
-}
-
-// SetCheckDiskSpace toggles pre-flight available disk space verification.
-func (o ModelSyncOptionsHandle) SetCheckDiskSpace(check bool) error {
-	return setHandleBool(o, "model sync options", modelSyncOptionsSetCheckDiskSpaceFunc,
-		"model_sync_options_set_check_disk_space", check)
-}
-
-// SetAllowOfflineFallback toggles falling back to a cached model on network failure.
-func (o ModelSyncOptionsHandle) SetAllowOfflineFallback(allow bool) error {
-	return setHandleBool(o, "model sync options", modelSyncOptionsSetAllowOfflineFallbackFunc,
-		"model_sync_options_set_allow_offline_fallback", allow)
-}
-
 // ---- ModelSyncPlanHandle ----
 
 // NewModelSyncPlanFromFile computes a differential sync plan comparing localPath
@@ -384,7 +344,8 @@ func (r ModelSyncResultHandle) CachedPath() (string, error) {
 }
 
 // ModelSyncUpdate synchronizes localPath against fetcher and writes the updated
-// artifact to outputPath (requires LiteRT-LM C API 1.1.0+).
+// artifact to outputPath (requires LiteRT-LM C API 1.1.0+). Pre-flight disk
+// space checks are always performed by the runtime.
 func ModelSyncUpdate(ctx context.Context, localPath, outputPath string, fetcher RangeFetcher, opts ModelSyncOptionsHandle) error {
 	if err := validateSyncCall(ctx, fetcher); err != nil {
 		return err
@@ -422,7 +383,9 @@ func ModelSyncUpdate(ctx context.Context, localPath, outputPath string, fetcher 
 }
 
 // ModelSyncCacheSync differentially updates modelID inside cacheDir (requires
-// LiteRT-LM C API 1.1.0+). Caller must Delete() the returned handle.
+// LiteRT-LM C API 1.1.0+). Pre-flight disk space checks and fallback to a
+// valid cached model on ErrUnavailable or ErrDeadlineExceeded are always
+// enabled by the runtime. Caller must Delete() the returned handle.
 func ModelSyncCacheSync(ctx context.Context, cacheDir, modelID string, fetcher RangeFetcher, opts ModelSyncOptionsHandle) (ModelSyncResultHandle, error) {
 	if err := validateSyncCall(ctx, fetcher); err != nil {
 		return 0, err
@@ -503,7 +466,9 @@ func SyncModel(ctx context.Context, localPath, outputPath string, fetcher RangeF
 
 // SyncModelCache loads the runtime if needed, differentially synchronizes
 // modelID within cacheDir using fetcher, and returns the cached model path
-// (requires LiteRT-LM C API 1.1.0+).
+// (requires LiteRT-LM C API 1.1.0+). Pre-flight disk space checks and fallback
+// to a valid cached model on ErrUnavailable or ErrDeadlineExceeded are always
+// enabled by the runtime.
 func SyncModelCache(ctx context.Context, cacheDir, modelID string, fetcher RangeFetcher, opts ...ModelSyncOption) (string, error) {
 	cfg, err := prepareHighLevelSync(ctx, fetcher, opts)
 	if err != nil {
@@ -582,10 +547,7 @@ func prepareHighLevelSync(ctx context.Context, fetcher RangeFetcher, opts []Mode
 }
 
 func withModelSyncOptions(cfg modelSyncConfig, fn func(ModelSyncOptionsHandle) error) error {
-	if cfg.fullDownloadThreshold == nil &&
-		cfg.clean == nil &&
-		cfg.checkDiskSpace == nil &&
-		cfg.allowOfflineFallback == nil {
+	if cfg.fullDownloadThreshold == nil {
 		return fn(0)
 	}
 	return withTempHandle(
@@ -600,25 +562,8 @@ func withModelSyncOptions(cfg modelSyncConfig, fn func(ModelSyncOptionsHandle) e
 					o = 0
 				}
 			}()
-			if cfg.fullDownloadThreshold != nil {
-				if err = o.SetFullDownloadThreshold(*cfg.fullDownloadThreshold); err != nil {
-					return 0, err
-				}
-			}
-			if cfg.clean != nil {
-				if err = o.SetClean(*cfg.clean); err != nil {
-					return 0, err
-				}
-			}
-			if cfg.checkDiskSpace != nil {
-				if err = o.SetCheckDiskSpace(*cfg.checkDiskSpace); err != nil {
-					return 0, err
-				}
-			}
-			if cfg.allowOfflineFallback != nil {
-				if err = o.SetAllowOfflineFallback(*cfg.allowOfflineFallback); err != nil {
-					return 0, err
-				}
+			if err = o.SetFullDownloadThreshold(*cfg.fullDownloadThreshold); err != nil {
+				return 0, err
 			}
 			return o, nil
 		},

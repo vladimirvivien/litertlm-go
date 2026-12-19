@@ -79,6 +79,7 @@ func TestPhase2_ZeroHandleErrors(t *testing.T) {
 		"SetThinkingConfig":    oa.SetThinkingConfig(nil),
 		"SetConstraint":        oa.SetConstraint(ConstraintRegex, "yes|no"),
 		"SetToolChoice":        oa.SetToolChoice(`"auto"`),
+		"SetHasPendingMessage": oa.SetHasPendingMessage(true),
 	} {
 		if err == nil {
 			t.Errorf("OptionalArgs(0).%s = nil, want error", name)
@@ -105,6 +106,12 @@ func TestPhase2_APIVersion11Gates(t *testing.T) {
 	tcErr := oa.SetToolChoice(`"required"`)
 	if !errors.Is(tcErr, ErrUnimplemented) {
 		t.Errorf("SetToolChoice on C API 1.0.0 = %v, want ErrUnimplemented", tcErr)
+	}
+
+	rt.setAPIVersion(1, 1, 0)
+	pendingErr := oa.SetHasPendingMessage(true)
+	if !errors.Is(pendingErr, ErrUnimplemented) {
+		t.Errorf("SetHasPendingMessage on C API 1.1.0 = %v, want ErrUnimplemented", pendingErr)
 	}
 }
 

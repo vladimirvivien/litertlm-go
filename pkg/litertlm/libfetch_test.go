@@ -9,7 +9,7 @@ import (
 )
 
 func TestFetchLib_InvalidPlatform(t *testing.T) {
-	_, err := litertlm.FetchLib(context.Background(), "invalid_os", "invalid_arch", "v0.20.1")
+	_, err := litertlm.FetchLib(context.Background(), "invalid_os", "invalid_arch", "v0.21.0")
 	if err == nil {
 		t.Fatal("expected error for invalid OS/arch, got nil")
 	}

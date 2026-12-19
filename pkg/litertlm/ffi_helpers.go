@@ -124,18 +124,18 @@ func bytePtrOrNil(s string) (*byte, error) {
 }
 
 func marshalBackendPtrs(backend string, vision, audio *string) (backendPtr, visionPtr, audioPtr *byte, err error) {
-	backendPtr, err = cstr.BytePtrFromString(backend)
+	backendPtr, err = bytePtrOrNil(backend)
 	if err != nil {
 		return nil, nil, nil, err
 	}
 	if vision != nil {
-		visionPtr, err = cstr.BytePtrFromString(*vision)
+		visionPtr, err = bytePtrOrNil(*vision)
 		if err != nil {
 			return nil, nil, nil, err
 		}
 	}
 	if audio != nil {
-		audioPtr, err = cstr.BytePtrFromString(*audio)
+		audioPtr, err = bytePtrOrNil(*audio)
 		if err != nil {
 			return nil, nil, nil, err
 		}

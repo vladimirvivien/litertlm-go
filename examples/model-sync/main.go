@@ -22,11 +22,8 @@ func main() {
 	cacheDir := flag.String("cache-dir", filepath.Join(os.TempDir(), "litertlm-sync-cache"), "cache directory used with -apply")
 	modelID := flag.String("model-id", "gemma3-1b-it-int4", "cache model identifier used with -apply")
 	threshold := flag.Float64("threshold", 0.80, "full-download fallback threshold ratio in [0.0, 1.0]")
-	offlineFallback := flag.Bool("offline-fallback", true, "fall back to valid cached model on network failure")
-	checkDiskSpace := flag.Bool("check-disk-space", true, "verify free disk space before staging downloads")
-	clean := flag.Bool("clean", false, "delete existing local model before downloading if disk space is limited")
 	applySync := flag.Bool("apply", false, "execute SyncModelCache after planning")
-	getLib := flag.String("get-lib", "", "download LiteRT-LM shared library version if set (e.g. v0.20.1)")
+	getLib := flag.String("get-lib", "", "download LiteRT-LM shared library version if set (e.g. v0.21.0)")
 	libPath := flag.String("lib", os.Getenv("LITERTLM_LIB"), "directory holding LiteRT-LM shared libs (falls back to LITERTLM_LIB env)")
 	flag.Parse()
 
@@ -52,9 +49,6 @@ func main() {
 	syncOpts := []litertlm.ModelSyncOption{
 		litertlm.WithModelSyncLib(resolvedLib),
 		litertlm.WithFullDownloadThreshold(*threshold),
-		litertlm.WithOfflineFallback(*offlineFallback),
-		litertlm.WithCheckDiskSpace(*checkDiskSpace),
-		litertlm.WithCleanSync(*clean),
 	}
 
 	plan, err := litertlm.PlanModelSync(ctx, *localPath, fetcher, syncOpts...)

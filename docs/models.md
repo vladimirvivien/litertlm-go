@@ -4,7 +4,7 @@
 
 ---
 
-## 1. Verified Model Architectures (LiteRT-LM v0.20.1 / v0.19.1+)
+## 1. Verified Model Architectures (LiteRT-LM v0.21.0 / v0.20.1 / v0.19.1+)
 
 The test battery ([`pkg/litertlm/model_matrix_test.go`](https://github.com/vladimirvivien/litertlm-go/blob/main/pkg/litertlm/model_matrix_test.go)) validates chat generation, tokenization round-trips, and streaming coherence across both CPU and GPU backends.
 
@@ -181,13 +181,10 @@ if err != nil {
 fmt.Printf("Up to date: %v | Download: %d B | Reuse: %d B\n",
 	plan.UpToDate, plan.BytesToDownload, plan.BytesToReuse)
 
-cachedPath, err := litertlm.SyncModelCache(ctx, cacheDir, "gemma3-1b-it-int4", fetcher,
-	litertlm.WithOfflineFallback(true),
-	litertlm.WithCheckDiskSpace(true),
-)
+cachedPath, err := litertlm.SyncModelCache(ctx, cacheDir, "gemma3-1b-it-int4", fetcher)
 ```
 
-Transport failures and HTTP timeouts map to `StatusUnavailable` and `StatusDeadlineExceeded`, enabling offline fallback to a valid cached artifact when `WithOfflineFallback(true)` is active. Calling `ModelSync` functions against a C API `1.0.0` (`v0.19.1`) library returns `*CError` wrapping `ErrUnimplemented`. See [`examples/model-sync/`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/model-sync).
+Transport failures and HTTP timeouts map to `StatusUnavailable` and `StatusDeadlineExceeded`, allowing `SyncModelCache` to fall back to a valid cached artifact when the remote fetch fails. Calling `ModelSync` functions against a C API `1.0.0` (`v0.19.1`) library returns `*CError` wrapping `ErrUnimplemented`. See [`examples/model-sync/`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/model-sync).
 
 ---
 

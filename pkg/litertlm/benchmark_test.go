@@ -1,9 +1,13 @@
 package litertlm
 
 import (
+	"errors"
 	"math"
 	"testing"
 	"time"
+
+	"github.com/ebitengine/purego"
+	"github.com/jupiterrider/ffi"
 )
 
 func TestSeconds(t *testing.T) {
@@ -31,6 +35,50 @@ func TestSeconds(t *testing.T) {
 func TestSnapshotBenchmark_ZeroHandle(t *testing.T) {
 	if got := BenchmarkInfo(0).Snapshot(); got != nil {
 		t.Errorf("snapshot of zero handle = %v, want nil", got)
+	}
+	if got := BenchmarkInfo(0).InitToFirstTokenTime(); got != 0 {
+		t.Errorf("InitToFirstTokenTime(0) = %v, want 0", got)
+	}
+}
+
+func TestBenchmarkInfo_InitToFirstTokenTimeAndFallback(t *testing.T) {
+	orig := benchmarkInfoGetInitToFirstTokenTimeInSecondFunc
+	t.Cleanup(func() { benchmarkInfoGetInitToFirstTokenTimeInSecondFunc = orig })
+
+	cb := purego.NewCallback(func(h uintptr, out *float64) uintptr {
+		*out = 1.25
+		return uintptr(StatusOk)
+	})
+	var cif ffi.Cif
+	if st := ffi.PrepCif(&cif, ffi.DefaultAbi, 2, &ffi.TypeSint32, &ffi.TypePointer, &ffi.TypePointer); st != ffi.OK {
+		t.Fatalf("PrepCif: %v", st)
+	}
+	bound := &lazyFun{
+		name: "litert_lm_benchmark_info_get_init_to_first_token_time_in_second",
+		ret:  &ffi.TypeSint32,
+		args: argsPtrPtr,
+		fun:  ffi.Fun{Addr: cb, Cif: &cif},
+	}
+	bound.once.Do(func() {})
+	benchmarkInfoGetInitToFirstTokenTimeInSecondFunc = bound
+
+	if got := BenchmarkInfo(1).InitToFirstTokenTime(); got != 1.25 {
+		t.Errorf("InitToFirstTokenTime() = %v, want 1.25", got)
+	}
+	if got := seconds(BenchmarkInfo(1).InitToFirstTokenTime()); got != 1250*time.Millisecond {
+		t.Errorf("seconds(InitToFirstTokenTime()) = %v, want 1.25s", got)
+	}
+
+	missing := &lazyFun{
+		name: "litert_lm_benchmark_info_get_init_to_first_token_time_in_second",
+		ret:  &ffi.TypeSint32,
+		args: argsPtrPtr,
+		err:  errors.New("missing symbol"),
+	}
+	missing.once.Do(func() {})
+	benchmarkInfoGetInitToFirstTokenTimeInSecondFunc = missing
+	if got := BenchmarkInfo(1).InitToFirstTokenTime(); got != 0 {
+		t.Errorf("missing InitToFirstTokenTime() = %v, want 0", got)
 	}
 }
 

@@ -8,9 +8,16 @@ import (
 	"github.com/vladimirvivien/litertlm-go/internal/cstr"
 )
 
-// NewEngineSettings constructs an EngineSettings handle. vision and audio
-// may be nil to leave those backends unset. Caller must Delete().
+// NewEngineSettings constructs an EngineSettings handle. Passing "" for
+// backend lets the engine select its default backend (requires LiteRT-LM C API
+// 1.2.0+). vision and audio may be nil to leave those backends unset. Caller
+// must Delete().
 func NewEngineSettings(modelPath, backend string, vision, audio *string) (EngineSettings, error) {
+	if backend == "" {
+		if err := requireAPIVersion(1, 2); err != nil {
+			return 0, err
+		}
+	}
 	pathPtr, err := cstr.BytePtrFromString(modelPath)
 	if err != nil {
 		return 0, err
@@ -35,8 +42,15 @@ func NewEngineSettings(modelPath, backend string, vision, audio *string) (Engine
 
 // NewEngineSettingsFromFD constructs an EngineSettings handle from a raw file descriptor.
 // The engine takes ownership of the file descriptor and will close it when done.
-// vision and audio may be nil to leave those backends unset. Caller must Delete().
+// Passing "" for backend lets the engine select its default backend (requires
+// LiteRT-LM C API 1.2.0+). vision and audio may be nil to leave those backends
+// unset. Caller must Delete().
 func NewEngineSettingsFromFD(fd int, backend string, vision, audio *string) (EngineSettings, error) {
+	if backend == "" {
+		if err := requireAPIVersion(1, 2); err != nil {
+			return 0, err
+		}
+	}
 	backendPtr, visionPtr, audioPtr, err := marshalBackendPtrs(backend, vision, audio)
 	if err != nil {
 		return 0, err

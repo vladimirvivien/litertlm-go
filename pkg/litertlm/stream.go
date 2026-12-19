@@ -20,11 +20,15 @@ const streamWatchdog = 24 * time.Hour
 
 // StreamChunk is one piece of a streaming generation result. Callbacks
 // receive zero or more non-Final chunks followed by a Final chunk;
-// on error, Err is populated and Final is true.
+// on error, Err is populated and Final is true. On C API 1.2.0+, clean
+// Final chunks from Conversation streams may carry FinishReason and
+// ExecutorStatsJSON.
 type StreamChunk struct {
-	Text  string
-	Final bool
-	Err   error
+	Text              string
+	Final             bool
+	Err               error
+	FinishReason      string
+	ExecutorStatsJSON string
 }
 
 // callbackRegistry maps uintptr cookies passed across FFI user_data pointers
@@ -70,21 +74,30 @@ var (
 			f.isFinalPtr = &f.isFinal
 			f.textOutPtr = &f.textPtr
 			f.errOutPtr = &f.errPtr
+			f.statusPtr = &f.status
+			f.finishOutPtr = &f.finishPtr
+			f.statsOutPtr = &f.statsPtr
 			return f
 		},
 	}
 )
 
 type streamChunkFrame struct {
-	chunk      uintptr
-	isFinal    uint8
-	isFinalPtr *uint8
-	textPtr    *byte
-	textOutPtr **byte
-	errPtr     *byte
-	errOutPtr  **byte
-	wide       ffi.Arg
-	args       [2]unsafe.Pointer
+	chunk        uintptr
+	isFinal      uint8
+	isFinalPtr   *uint8
+	textPtr      *byte
+	textOutPtr   **byte
+	errPtr       *byte
+	errOutPtr    **byte
+	status       int32
+	statusPtr    *int32
+	finishPtr    *byte
+	finishOutPtr **byte
+	statsPtr     *byte
+	statsOutPtr  **byte
+	wide         ffi.Arg
+	args         [2]unsafe.Pointer
 }
 
 // streamTrampoline matches LiteRtLmStreamCallback:
@@ -127,12 +140,28 @@ func streamTrampoline(data uintptr, chunk uintptr) uintptr {
 		sc.Err = textCallErr
 		sc.Final = true
 	case errSt == 0 && f.errPtr != nil:
+		code := StatusUnknown
+		f.args[1] = unsafe.Pointer(&f.statusPtr)
+		if statusCallErr := streamChunkGetStatusCodeFunc.callInt32Into(&f.wide, f.args[:]); statusCallErr == nil && int32(f.wide) == 0 && StatusCode(f.status) != StatusOk {
+			code = StatusCode(f.status)
+		}
 		sc.Err = &CError{
 			Op:      "stream_chunk",
-			Code:    StatusUnknown,
+			Code:    code,
 			Message: cstr.BytePtrToString(f.errPtr),
 		}
 		sc.Final = true
+	}
+
+	if sc.Final && sc.Err == nil {
+		f.args[1] = unsafe.Pointer(&f.finishOutPtr)
+		if finishCallErr := streamChunkGetFinishReasonFunc.callInt32Into(&f.wide, f.args[:]); finishCallErr == nil && int32(f.wide) == 0 && f.finishPtr != nil {
+			sc.FinishReason = cstr.BytePtrToString(f.finishPtr)
+		}
+		f.args[1] = unsafe.Pointer(&f.statsOutPtr)
+		if statsCallErr := streamChunkGetExecutorStatsJSONFunc.callInt32Into(&f.wide, f.args[:]); statsCallErr == nil && int32(f.wide) == 0 && f.statsPtr != nil {
+			sc.ExecutorStatsJSON = cstr.BytePtrToString(f.statsPtr)
+		}
 	}
 
 	runtime.KeepAlive(f)
@@ -140,6 +169,9 @@ func streamTrampoline(data uintptr, chunk uintptr) uintptr {
 	f.isFinal = 0
 	f.textPtr = nil
 	f.errPtr = nil
+	f.status = 0
+	f.finishPtr = nil
+	f.statsPtr = nil
 	streamFramePool.Put(f)
 
 	cb(sc)

@@ -22,7 +22,7 @@ import (
 func main() {
 	model := flag.String("model", "", "path to .litertlm model file (required)")
 	getModel := flag.String("get-model", "", "download model from Hugging Face or URL if set (e.g. litert-community/gemma3-1b-it-int4)")
-	getLib := flag.String("get-lib", "", "download LiteRT-LM shared library version if set (e.g. v0.20.1)")
+	getLib := flag.String("get-lib", "", "download LiteRT-LM shared library version if set (e.g. v0.21.0)")
 	backend := flag.String("backend", "cpu", "inference backend (cpu | gpu)")
 	libPath := flag.String("lib", os.Getenv("LITERTLM_LIB"), "directory holding LiteRT-LM shared libs (falls back to LITERTLM_LIB env)")
 	prompt := flag.String("prompt", "The capital of France is", "completion-style prompt; Generate does not apply the chat template")
@@ -126,6 +126,7 @@ func main() {
 func printGoBenchmark(b *litertlm.Benchmark) {
 	fmt.Println("--- *Benchmark (Go) ---")
 	fmt.Printf("  Total init time:     %v\n", b.TotalInitTime)
+	fmt.Printf("  Init to first token: %v\n", b.InitToFirstToken)
 	fmt.Printf("  Time to first token: %v\n", b.TimeToFirstToken)
 	fmt.Printf("  Prefill turns: %d   Decode turns: %d\n", b.PrefillTurns, b.DecodeTurns)
 	for i, tps := range b.PrefillTokensPerSec {
@@ -141,6 +142,7 @@ func printGoBenchmark(b *litertlm.Benchmark) {
 
 func printCBenchmarkInfo(bi litertlm.BenchmarkInfo) {
 	fmt.Println("--- BenchmarkInfo (C handle) ---")
+	fmt.Printf("  Init to first token: %.3fs\n", bi.InitToFirstTokenTime())
 	fmt.Printf("  Time to first token: %.3fs\n", bi.TimeToFirstToken())
 	fmt.Printf("  Prefill turns: %d   Decode turns: %d\n",
 		bi.NumPrefillTurns(), bi.NumDecodeTurns())

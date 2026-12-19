@@ -47,10 +47,12 @@ Chat configuration:
 
 ```go
 type Reply struct{ /* unexported */ }
-func (r *Reply) Text() string         // concatenated text content parts
-func (r *Reply) ToolCalls() []ToolCall // structured function-call requests
+func (r *Reply) Text() string                  // concatenated text content parts
+func (r *Reply) ToolCalls() []ToolCall         // structured function-call requests
 func (r *Reply) HasToolCalls() bool
-func (r *Reply) Raw() string          // original C-side JSON, for debugging
+func (r *Reply) FinishReason() string          // C API 1.2.0+: stop / max_tokens / appended
+func (r *Reply) ExecutorStats() *ExecutorStats // C API 1.2.0+: optional runtime stats
+func (r *Reply) Raw() string                   // original C-side JSON, for debugging
 ```
 
 ## `SendStream(ctx, message)`
@@ -182,6 +184,8 @@ reply, err := chat.Send(ctx, "Compare merge sort and quicksort.",
     litertlm.WithTurnThinking(litertlm.ThinkingConfig{Enabled: true, TokenBudget: 256}),
 )
 ```
+
+`WithHasPendingMessage(true)` prefills a `Chat` turn into the KV cache without running decoding on C API `1.2.0+`, returning `FinishReasonAppended` so a subsequent `Send` sees the appended history. One-shot `Client.Generate*` and `GenerateData*` reject this option with `ErrInvalidArgument`.
 
 See [`examples/thinking/`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/thinking).
 

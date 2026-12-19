@@ -74,6 +74,7 @@ type runtimeConfig struct {
 	constraintType    ConstraintType
 	constraintPattern string
 	toolChoice        ToolChoice
+	hasPendingMessage bool
 	repetitionPenalty *RepetitionPenaltyConfig
 	noRepeatNgram     *NoRepeatNgramConfig
 	suppressTokens    *SuppressTokensConfig
@@ -92,7 +93,9 @@ func WithLibName(name string) Option { return func(c *clientConfig) { c.libName 
 func WithModel(path string) Option { return func(c *clientConfig) { c.modelPath = path } }
 
 // WithBackend selects the inference backend ("cpu", "gpu", "npu", "apple",
-// "metal", or "ynnpack"). Default is "cpu".
+// "metal", or "ynnpack"). Omitting WithBackend uses "cpu". Passing "" selects
+// the engine default backend on LiteRT-LM C API 1.2.0+ (returns
+// ErrUnimplemented on earlier versions).
 func WithBackend(b string) Option { return func(c *clientConfig) { c.backend = b } }
 
 // WithVisionBackend selects an optional vision backend. Empty leaves unset.
@@ -332,6 +335,14 @@ func WithConstraint(typ ConstraintType, pattern string) RuntimeOption {
 // (requires LiteRT-LM C API 1.1.0+).
 func WithToolChoice(choice ToolChoice) RuntimeOption {
 	return func(c *runtimeConfig) { c.toolChoice = choice }
+}
+
+// WithHasPendingMessage prefills a Chat turn into the KV cache without running
+// decoding when pending is true (requires LiteRT-LM C API 1.2.0+). The turn
+// completes with FinishReasonAppended. Rejected by one-shot Client.Generate*
+// and GenerateData* calls with ErrInvalidArgument.
+func WithHasPendingMessage(pending bool) RuntimeOption {
+	return func(c *runtimeConfig) { c.hasPendingMessage = pending }
 }
 
 // WithRepetitionPenalty applies multiplicative/subtractive repetition penalties for a single turn.

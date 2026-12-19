@@ -126,6 +126,50 @@ func TestReply_NilMethods(t *testing.T) {
 	if r.Raw() != "" {
 		t.Errorf("nil.Raw() should be empty")
 	}
+	if r.FinishReason() != "" {
+		t.Errorf("nil.FinishReason() should be empty")
+	}
+	if r.ExecutorStats() != nil {
+		t.Errorf("nil.ExecutorStats() should be nil")
+	}
+}
+
+func TestReply_FinishReasonAndExecutorStats(t *testing.T) {
+	raw := `{
+		"role":"assistant",
+		"content":[{"type":"text","text":"done"}],
+		"finish_reason":"stop",
+		"executor_stats":{
+			"module_name":"LLM",
+			"metrics":{"plain_steps":2},
+			"latencies_us":{"plain_step_time":1234}
+		}
+	}`
+	r, err := parseReply(raw)
+	if err != nil {
+		t.Fatalf("parseReply: %v", err)
+	}
+	if r.FinishReason() != FinishReasonStop {
+		t.Errorf("FinishReason = %q, want %q", r.FinishReason(), FinishReasonStop)
+	}
+	stats := r.ExecutorStats()
+	if stats == nil || stats.ModuleName != "LLM" || stats.Metrics["plain_steps"] != 2 || stats.LatenciesUs["plain_step_time"] != 1234 {
+		t.Fatalf("ExecutorStats = %+v", stats)
+	}
+	// Mutating returned snapshot must not affect subsequent calls.
+	stats.Metrics["plain_steps"] = 99
+	if got := r.ExecutorStats().Metrics["plain_steps"]; got != 2 {
+		t.Errorf("ExecutorStats mutation leaked: %v", got)
+	}
+
+	appendedRaw := `{"role":"assistant","finish_reason":"appended","executor_stats":null}`
+	appended, err := parseReply(appendedRaw)
+	if err != nil {
+		t.Fatalf("parseReply(appended): %v", err)
+	}
+	if appended.FinishReason() != FinishReasonAppended || appended.Text() != "" || appended.ExecutorStats() != nil {
+		t.Errorf("appended reply = (finish=%q, text=%q, stats=%+v)", appended.FinishReason(), appended.Text(), appended.ExecutorStats())
+	}
 }
 
 func TestReply_ToolCallsDefensiveCopy(t *testing.T) {

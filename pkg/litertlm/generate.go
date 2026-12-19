@@ -7,10 +7,13 @@ import (
 	"iter"
 )
 
-// Chunk is one piece of a streaming Generate response.
+// Chunk is one piece of a streaming Generate or Chat response. On C API 1.2.0+,
+// the final chunk may carry FinishReason and ExecutorStats.
 type Chunk struct {
-	Text  string
-	Final bool
+	Text          string
+	Final         bool
+	FinishReason  string
+	ExecutorStats *ExecutorStats
 }
 
 // Generate runs synchronous inference for prompt and returns the assistant text.
@@ -38,6 +41,9 @@ func (c *Client) prepareConversationCall(ctx context.Context, parts []Part, cfg 
 		if err := ctx.Err(); err != nil {
 			return "", 0, 0, 0, err
 		}
+	}
+	if cfg.hasPendingMessage {
+		return "", 0, 0, 0, fmt.Errorf("litertlm: WithHasPendingMessage is only supported on Chat: %w", ErrInvalidArgument)
 	}
 	msgJSON, err := partsToConversationMessage(parts)
 	if err != nil {
@@ -141,6 +147,11 @@ func (c *Client) GenerateMultiStream(ctx context.Context, parts []Part, opts ...
 // races an active C++ callback.
 func (c *Client) streamConversation(ctx context.Context, parts []Part, cfg runtimeConfig) iter.Seq2[Chunk, error] {
 	return func(yield func(Chunk, error) bool) {
+		if cfg.hasPendingMessage {
+			yield(Chunk{}, fmt.Errorf("litertlm: WithHasPendingMessage is only supported on Chat: %w", ErrInvalidArgument))
+			return
+		}
+
 		msgJSON, optArgs, conv, convCfg, err := c.prepareConversationCall(ctx, parts, cfg)
 		if err != nil {
 			yield(Chunk{}, err)
@@ -165,7 +176,14 @@ func (c *Client) streamConversation(ctx context.Context, parts []Part, cfg runti
 					scErr = cerr
 				}
 			}
-			chOut := Chunk{Text: extractStreamChunkText(sc.Text), Final: sc.Final}
+			chOut := Chunk{
+				Text:         extractStreamChunkText(sc.Text),
+				Final:        sc.Final,
+				FinishReason: sc.FinishReason,
+			}
+			if sc.Final && sc.ExecutorStatsJSON != "" {
+				chOut.ExecutorStats = parseExecutorStatsString(sc.ExecutorStatsJSON)
+			}
 			if !yield(chOut, scErr) {
 				broken = true
 				conv.Cancel()

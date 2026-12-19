@@ -71,7 +71,7 @@ func buildOptionalArgs(cfg runtimeConfig) (o OptionalArgs, err error) {
 	hasConstraint := cfg.constraintType != ConstraintNone || cfg.constraintPattern != ""
 	hasToolChoice := !cfg.toolChoice.IsZero()
 	if cfg.visualTokenBudget == nil && cfg.maxOutputTokens <= 0 &&
-		cfg.thinking == nil && !hasConstraint && !hasToolChoice &&
+		cfg.thinking == nil && !hasConstraint && !hasToolChoice && !cfg.hasPendingMessage &&
 		cfg.repetitionPenalty == nil && cfg.noRepeatNgram == nil && cfg.suppressTokens == nil {
 		return 0, nil
 	}
@@ -114,6 +114,11 @@ func buildOptionalArgs(cfg runtimeConfig) (o OptionalArgs, err error) {
 			return 0, wrap(encErr)
 		}
 		if e := o.SetToolChoice(rawTC); e != nil {
+			return 0, wrap(e)
+		}
+	}
+	if cfg.hasPendingMessage {
+		if e := o.SetHasPendingMessage(true); e != nil {
 			return 0, wrap(e)
 		}
 	}

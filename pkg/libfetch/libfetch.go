@@ -29,17 +29,17 @@ import (
 )
 
 // DefaultVersion is the default upstream LiteRT-LM prebuilt release version.
-const DefaultVersion = "v0.20.1"
+const DefaultVersion = "v0.21.0"
 
 // LatestVersion is the latest upstream LiteRT-LM release targeted by this package.
-const LatestVersion = "v0.20.1"
+const LatestVersion = "v0.21.0"
 
 // DefaultVersionFor returns the default upstream LiteRT-LM prebuilt release
 // version for the normalized platform identifier (e.g. "macos_arm64",
-// "linux_x86_64", "windows_x86_64").
+// "linux_x86_64", "windows_x86_64", "windows_arm64").
 //
-// Upstream v0.20.1+ distributes unified C API 1.1.0 prebuilt libraries across
-// Linux, Windows, macOS, and Android.
+// Upstream v0.21.0+ distributes unified C API 1.2.0 prebuilt libraries across
+// Linux, Windows (x86_64 and arm64), macOS, and Android.
 func DefaultVersionFor(string) string {
 	return DefaultVersion
 }
@@ -68,13 +68,13 @@ type config struct {
 // Option configures Fetch.
 type Option func(*config)
 
-// WithVersion sets the target LiteRT-LM release version (e.g. "v0.20.1", "v0.19.1").
+// WithVersion sets the target LiteRT-LM release version (e.g. "v0.21.0", "v0.20.1", "v0.19.1").
 func WithVersion(v string) Option { return func(c *config) { c.version = v } }
 
 // WithDir sets the target download destination directory.
 func WithDir(dir string) Option { return func(c *config) { c.dir = dir } }
 
-// WithPlatform overrides the target platform string (e.g. "windows_x86_64", "linux_x86_64").
+// WithPlatform overrides the target platform string (e.g. "windows_x86_64", "windows_arm64", "linux_x86_64").
 func WithPlatform(p string) Option { return func(c *config) { c.platform = p } }
 
 // WithBackend specifies the backend requirements ("cpu", "gpu", "apple", "metal").
@@ -105,6 +105,8 @@ func PlatformFor(goos, goarch string) (string, error) {
 	switch strings.ToLower(goos) + "/" + strings.ToLower(goarch) {
 	case "windows/amd64", "windows/x86_64":
 		return "windows_x86_64", nil
+	case "windows/arm64", "windows/aarch64":
+		return "windows_arm64", nil
 	case "linux/amd64", "linux/x86_64":
 		return "linux_x86_64", nil
 	case "linux/arm64", "linux/aarch64":
@@ -198,7 +200,7 @@ func Fetch(ctx context.Context, opts ...Option) (string, error) {
 	}
 
 	// Fetch Windows DirectX Shader Compiler unless explicitly targeting CPU-only.
-	if c.platform == "windows_x86_64" && (c.backend == "gpu" || c.backend == "") {
+	if (c.platform == "windows_x86_64" || c.platform == "windows_arm64") && (c.backend == "gpu" || c.backend == "") {
 		if err := fetchDXC(ctx, &c); err != nil {
 			return "", fmt.Errorf("libfetch: fetch DXC: %w", err)
 		}
@@ -214,7 +216,7 @@ func Fetch(ctx context.Context, opts ...Option) (string, error) {
 
 func unifiedLibFilename(platform string) string {
 	switch platform {
-	case "windows_x86_64":
+	case "windows_x86_64", "windows_arm64":
 		return "litert-lm.dll"
 	case "macos_arm64", "macos_x86_64":
 		return "liblitert-lm.dylib"
@@ -235,7 +237,7 @@ func findMainLib(dir, platform string) string {
 	}
 	var legacy []string
 	switch platform {
-	case "windows_x86_64":
+	case "windows_x86_64", "windows_arm64":
 		legacy = []string{"litertlm_c.dll", "litertlm_c_cpu.dll"}
 	case "macos_arm64", "macos_x86_64":
 		legacy = []string{"libCLiteRTLM_mac.dylib", "libCLiteRTLM.dylib", "liblitertlm_c.dylib", "liblitertlm_c_cpu.dylib"}
@@ -283,7 +285,7 @@ func isKnownLiteRTLib(platform, name string) bool {
 	}
 	lower := strings.ToLower(name)
 	if lower == "dxcompiler.dll" || lower == "dxil.dll" {
-		return platform == "windows_x86_64"
+		return platform == "windows_x86_64" || platform == "windows_arm64"
 	}
 	for _, prefix := range knownLiteRTLibPrefixes {
 		if strings.HasPrefix(lower, prefix) {
@@ -360,6 +362,7 @@ func fetchFromGitHubRelease(ctx context.Context, c *config) error {
 		)
 	}
 	candidateURLs = append(candidateURLs,
+		fmt.Sprintf("%s/%s/litert_lm_c_api-1.2.0.zip", githubReleaseURL, c.version),
 		fmt.Sprintf("%s/%s/litert_lm_c_api-1.1.0.zip", githubReleaseURL, c.version),
 		fmt.Sprintf("%s/%s/litert_lm_c_api-1.0.0.zip", githubReleaseURL, c.version),
 		fmt.Sprintf("%s/%s/litert_lm_c_api-%s.zip", githubReleaseURL, c.version, trimmedVer),
@@ -375,6 +378,11 @@ func fetchFromGitHubRelease(ctx context.Context, c *config) error {
 		candidateURLs = append(candidateURLs,
 			fmt.Sprintf("%s/%s/litertlm-c-%s-windows-x86_64.zip", githubReleaseURL, c.version, c.version),
 			fmt.Sprintf("%s/%s/litertlm-windows-x86_64-%s.zip", githubReleaseURL, c.version, c.version),
+		)
+	case "windows_arm64":
+		candidateURLs = append(candidateURLs,
+			fmt.Sprintf("%s/%s/litertlm-c-%s-windows-arm64.zip", githubReleaseURL, c.version, c.version),
+			fmt.Sprintf("%s/%s/litertlm-windows-arm64-%s.zip", githubReleaseURL, c.version, c.version),
 		)
 	case "linux_x86_64":
 		candidateURLs = append(candidateURLs,
@@ -528,7 +536,7 @@ func prebuiltFilesForPlatform(platform, backend string) []string {
 func isLibraryForPlatform(platform, name string) bool {
 	ext := strings.ToLower(path.Ext(name))
 	switch platform {
-	case "windows_x86_64":
+	case "windows_x86_64", "windows_arm64":
 		return ext == ".dll"
 	case "macos_arm64", "macos_x86_64":
 		return ext == ".dylib"
@@ -700,9 +708,13 @@ func fetchDXC(ctx context.Context, c *config) error {
 		return nil
 	}
 	c.logf("dxc: downloading %s", dxcURL)
+	dxcArchDir := "bin/x64/"
+	if c.platform == "windows_arm64" {
+		dxcArchDir = "bin/arm64/"
+	}
 	return withDownloadedZip(ctx, c, dxcURL, dxcSHA256, func(zr *zip.Reader) error {
 		for _, n := range need {
-			entry := "bin/x64/" + n
+			entry := dxcArchDir + n
 			zf, openErr := zr.Open(entry)
 			if openErr != nil {
 				return fmt.Errorf("libfetch: dxc zip missing %s: %w", entry, openErr)

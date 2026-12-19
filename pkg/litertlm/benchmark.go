@@ -11,6 +11,7 @@ import (
 type Benchmark struct {
 	TimeToFirstToken    time.Duration
 	TotalInitTime       time.Duration
+	InitToFirstToken    time.Duration
 	MaxNumTokens        int
 	PrefillTurns        int
 	DecodeTurns         int
@@ -33,6 +34,7 @@ func (b BenchmarkInfo) Snapshot() *Benchmark {
 	out := &Benchmark{
 		TimeToFirstToken:    seconds(b.TimeToFirstToken()),
 		TotalInitTime:       seconds(b.TotalInitTime()),
+		InitToFirstToken:    seconds(b.InitToFirstTokenTime()),
 		MaxNumTokens:        b.MaxNumTokens(),
 		PrefillTurns:        prefillTurns,
 		DecodeTurns:         decodeTurns,
@@ -72,6 +74,13 @@ func (b BenchmarkInfo) TimeToFirstToken() float64 {
 // and conversation creation), or 0 if not reported by the runtime.
 func (b BenchmarkInfo) TotalInitTime() float64 {
 	return getHandleScalar[BenchmarkInfo, float64](b, benchmarkInfoGetTotalInitTimeInSecondFunc, "benchmark_info_get_total_init_time_in_second", 0)
+}
+
+// InitToFirstTokenTime returns the elapsed cold-start time in seconds from
+// engine initialization to the first decode step (C API 1.2.0+), or 0 if not
+// recorded or unavailable on earlier runtimes.
+func (b BenchmarkInfo) InitToFirstTokenTime() float64 {
+	return getHandleScalar[BenchmarkInfo, float64](b, benchmarkInfoGetInitToFirstTokenTimeInSecondFunc, "benchmark_info_get_init_to_first_token_time_in_second", 0)
 }
 
 // NumPrefillTurns returns the number of recorded prefill turns.

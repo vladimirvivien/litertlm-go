@@ -67,6 +67,9 @@ func GenerateDataMulti[T any](ctx context.Context, c *Client, parts []Part, opts
 	}
 
 	cfg := resolveRuntimeConfig(opts)
+	if cfg.hasPendingMessage {
+		return nil, fmt.Errorf("litertlm: GenerateDataMulti: WithHasPendingMessage is only supported on Chat: %w", ErrInvalidArgument)
+	}
 	augmentedParts := injectSchema(parts, formatSchemaInstruction(cfg.schemaInstruction, shape))
 
 	var lastErr error

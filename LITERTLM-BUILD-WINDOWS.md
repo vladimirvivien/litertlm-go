@@ -1,9 +1,9 @@
 # Staging & Building LiteRT-LM C Shared Libraries on Windows
 
-`litertlm-go` loads the unified `litert-lm.dll` shared library targeting LiteRT-LM **v0.20.1** (C API `1.1.0`) with **v0.19.1** (C API `1.0.0`) as the minimum supported baseline. Official prebuilt Windows binaries are distributed by the LiteRT-LM `v0.20.1` release (`litert_lm_c_api-1.1.0.zip`).
+`litertlm-go` loads the unified `litert-lm.dll` shared library targeting LiteRT-LM **v0.21.0** (C API `1.2.0`) with **v0.19.1** (C API `1.0.0`) as the minimum supported baseline. Official prebuilt Windows binaries for both **`windows_x86_64`** and **`windows_arm64`** are distributed in LiteRT-LM `v0.21.0` (`litert_lm_c_api-1.2.0.zip`).
 
 > [!NOTE]
-> C API `1.1.0` capabilities (`ModelSync`, `WithToolChoice`, `WithSelectedSignatures`, and `WithDebuggerEnabled`) require `litert-lm.dll` from LiteRT-LM `v0.20.1+` (staged automatically by `litertlm.FetchLib`).
+> C API `1.2.0` capabilities (`WithHasPendingMessage`, `FinishReason`, `ExecutorStats`, canonical stream chunk status codes, `InitToFirstToken`, and `WithBackend("")` engine-default backend selection) require `litert-lm.dll` from LiteRT-LM `v0.21.0+` (staged automatically by `litertlm.FetchLib`).
 
 ---
 
@@ -11,7 +11,7 @@
 
 ### Option A: Automated Provisioning via `litertlm.FetchLib`
 
-`litertlm-go` includes a built-in helper that downloads the official Windows prebuilt archive (`litert_lm_c_api-1.1.0.zip`), extracts `litert-lm.dll`, and automatically stages DirectX Shader Compiler (`dxcompiler.dll`, `dxil.dll`) for GPU/WebGPU support (pass `libfetch.WithBackend("cpu")` to `libfetch.Fetch` to skip DXC on CPU-only hosts):
+`litertlm-go` includes a built-in helper that downloads the official Windows prebuilt archive (`litert_lm_c_api-1.2.0.zip`), extracts the matching `litert-lm.dll` (`windows_x86_64` or `windows_arm64`), and automatically stages DirectX Shader Compiler (`dxcompiler.dll`, `dxil.dll` from `bin/x64/` or `bin/arm64/`) for GPU/WebGPU support (pass `libfetch.WithBackend("cpu")` to `libfetch.Fetch` to skip DXC on CPU-only hosts):
 
 ```go
 package main
@@ -20,13 +20,15 @@ import (
     "context"
     "fmt"
     "log"
+    "runtime"
 
     "github.com/vladimirvivien/litertlm-go/pkg/litertlm"
 )
 
 func main() {
-    // Empty version selects the latest Windows prebuilt (v0.20.1).
-    libDir, err := litertlm.FetchLib(context.Background(), "windows", "amd64", "")
+    // Empty version selects the latest Windows prebuilt (v0.21.0).
+    // Pass "arm64" instead of runtime.GOARCH to target Windows ARM64 explicitly.
+    libDir, err := litertlm.FetchLib(context.Background(), "windows", runtime.GOARCH, "")
     if err != nil {
         log.Fatalf("FetchLib failed: %v", err)
     }
@@ -36,18 +38,21 @@ func main() {
 
 ### Option B: Manual Download & Staging
 
-1. Download `litert_lm_c_api-1.1.0.zip` from [LiteRT-LM v0.20.1](https://github.com/google-ai-edge/LiteRT-LM/releases/tag/v0.20.1).
-2. Extract the archive and copy `lib\windows_x86_64\bin\litert-lm.dll` into your staging directory (e.g. `$Env:USERPROFILE\include\litertlm\lib`):
+1. Download `litert_lm_c_api-1.2.0.zip` from [LiteRT-LM v0.21.0](https://github.com/google-ai-edge/LiteRT-LM/releases/tag/v0.21.0).
+2. Extract the archive and copy `lib\windows_x86_64\bin\litert-lm.dll` (or `lib\windows_arm64\bin\litert-lm.dll` on ARM64) into your staging directory (e.g. `$Env:USERPROFILE\include\litertlm\lib`):
    ```powershell
    $Env:LITERTLM_LIB = "$Env:USERPROFILE\include\litertlm\lib"
    New-Item -ItemType Directory -Path $Env:LITERTLM_LIB -Force | Out-Null
-   Expand-Archive -Path litert_lm_c_api-1.1.0.zip -DestinationPath .\litert_lm_c_api -Force
+   Expand-Archive -Path litert_lm_c_api-1.2.0.zip -DestinationPath .\litert_lm_c_api -Force
+   # x86_64:
    Copy-Item .\litert_lm_c_api\lib\windows_x86_64\bin\litert-lm.dll $Env:LITERTLM_LIB\
+   # arm64:
+   # Copy-Item .\litert_lm_c_api\lib\windows_arm64\bin\litert-lm.dll $Env:LITERTLM_LIB\
    ```
 3. **DirectX Shader Compiler (DXC) for GPU Inference:**
-   For Direct3D 12 / WebGPU execution, copy `dxcompiler.dll` and `dxil.dll` from the Windows SDK:
+   For Direct3D 12 / WebGPU execution, copy `dxcompiler.dll` and `dxil.dll` from the Windows SDK (`x64` or `arm64`):
    ```powershell
-   $SDK = "C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64"
+   $SDK = "C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64" # or \arm64
    if (Test-Path "$SDK\dxcompiler.dll") {
        Copy-Item "$SDK\dxcompiler.dll" $Env:LITERTLM_LIB\
        Copy-Item "$SDK\dxil.dll"       $Env:LITERTLM_LIB\
@@ -92,7 +97,7 @@ If you are developing custom C++ engine features or operators, compile from sour
 ```powershell
 git clone https://github.com/google-ai-edge/LiteRT-LM.git
 cd LiteRT-LM
-git checkout v0.20.1 # or v0.19.1 for C API 1.0.0 baseline
+git checkout v0.21.0 # or v0.19.1 for C API 1.0.0 baseline
 git lfs install --local
 git lfs pull
 ```
@@ -105,9 +110,6 @@ Upstream defines the unified C-API shared library target `//c:litert-lm`:
 $Env:MSYS_NO_PATHCONV = 1
 bazelisk --output_base=C:\bzl build //c:litert-lm --config=windows
 ```
-
-> [!NOTE]
-> Exact upstream tags `v0.20.0` / `v0.20.1` hit an MSVC preprocessor issue in `c/engine.cc` (`#if` inside macro arguments). Use upstream `main` (which includes the MSVC fix in `c/engine.cc`) when compiling `v0.20` on Windows from source.
 
 ### Step 3: Stage Binaries
 

@@ -132,12 +132,21 @@ func TestFFIChurn_ResponseAccessors(t *testing.T) {
 			t.Fatalf("SetMaxOutputTokens: %v", cfgErr)
 		}
 
+		prompt := "Name one primary color."
+		if ch, chErr := client.NewChat(ctx, litertlm.WithThinking(litertlm.ThinkingConfig{Enabled: false})); chErr == nil {
+			preface, _ := ch.Conversation().RenderPreface()
+			if rendered, rErr := ch.Conversation().RenderMessage(`{"role":"user","content":"Name one primary color."}`); rErr == nil && rendered != "" {
+				prompt = preface + rendered
+			}
+			_ = ch.Close()
+		}
+
 		for i := range n {
 			sess, sessErr := client.Engine().NewSession(cfg)
 			if sessErr != nil {
 				t.Fatalf("NewSession iter %d/%d: %v", i, n, sessErr)
 			}
-			in, inErr := litertlm.NewTextInputString("Name one primary color.")
+			in, inErr := litertlm.NewTextInputString(prompt)
 			if inErr != nil {
 				sess.Delete()
 				t.Fatalf("NewTextInputString iter %d/%d: %v", i, n, inErr)

@@ -71,15 +71,6 @@ func TestModelSync_ZeroHandlesAndValidation(t *testing.T) {
 	if err := ModelSyncOptionsHandle(1).SetFullDownloadThreshold(math.NaN()); err == nil {
 		t.Error("expected error on NaN threshold")
 	}
-	if err := opt.SetClean(true); err == nil {
-		t.Error("expected error on zero options SetClean")
-	}
-	if err := opt.SetCheckDiskSpace(true); err == nil {
-		t.Error("expected error on zero options SetCheckDiskSpace")
-	}
-	if err := opt.SetAllowOfflineFallback(true); err == nil {
-		t.Error("expected error on zero options SetAllowOfflineFallback")
-	}
 
 	var plan ModelSyncPlanHandle
 	plan.Delete()

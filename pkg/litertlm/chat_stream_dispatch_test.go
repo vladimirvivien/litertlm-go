@@ -275,3 +275,58 @@ func TestStream_EarlyBreakCancelsAndDrains(t *testing.T) {
 		t.Fatal("producer goroutine did not drain/exit after early break")
 	}
 }
+
+func TestStream_FinishReasonAndExecutorStatsFinalOnly(t *testing.T) {
+	c := &Client{}
+	add := newAddTool(t, c)
+	registry, _ := buildToolRegistry([]ToolDefinition{add})
+	ch := &Chat{conv: Conversation(1), tools: registry}
+
+	transport := &fakeTransport{
+		streamReplies: [][]StreamChunk{
+			{
+				toolCallChunk("add", map[string]any{"A": 2, "B": 3}),
+				{Final: true, FinishReason: "intermediate_stop", ExecutorStatsJSON: `{"module_name":"HOP0","metrics":{"steps":1}}`},
+			},
+			{
+				textChunk("5", false),
+				{Final: true, FinishReason: FinishReasonStop, ExecutorStatsJSON: `{"module_name":"LLM","metrics":{"plain_steps":4}}`},
+			},
+		},
+	}
+
+	var chunks []Chunk
+	for chunk, err := range streamIter(ch, transport, `{}`) {
+		if err != nil {
+			t.Fatalf("stream error: %v", err)
+		}
+		chunks = append(chunks, chunk)
+	}
+	if len(chunks) != 2 {
+		t.Fatalf("got %d chunks, want 2", len(chunks))
+	}
+	if chunks[0].Final || chunks[0].FinishReason != "" || chunks[0].ExecutorStats != nil {
+		t.Errorf("non-final chunk leaked metadata: %+v", chunks[0])
+	}
+	final := chunks[1]
+	if !final.Final || final.FinishReason != FinishReasonStop || final.ExecutorStats == nil || final.ExecutorStats.ModuleName != "LLM" || final.ExecutorStats.Metrics["plain_steps"] != 4 {
+		t.Errorf("final chunk metadata mismatch: %+v", final)
+	}
+
+	// Appended empty turn yields Final chunk with FinishReasonAppended.
+	appendedTransport := &fakeTransport{
+		streamReplies: [][]StreamChunk{{
+			{Final: true, FinishReason: FinishReasonAppended},
+		}},
+	}
+	var appChunks []Chunk
+	for chunk, err := range streamIter(&Chat{conv: Conversation(1)}, appendedTransport, `{}`) {
+		if err != nil {
+			t.Fatalf("appended stream error: %v", err)
+		}
+		appChunks = append(appChunks, chunk)
+	}
+	if len(appChunks) != 1 || !appChunks[0].Final || appChunks[0].Text != "" || appChunks[0].FinishReason != FinishReasonAppended || appChunks[0].ExecutorStats != nil {
+		t.Errorf("appended stream chunks = %+v", appChunks)
+	}
+}

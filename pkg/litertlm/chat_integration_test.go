@@ -31,7 +31,28 @@ func TestChat_Integration_Send(t *testing.T) {
 	}
 	defer func() { _ = chat.Close() }()
 
-	// 1. Test Send
+	// 1. Test template introspection on Chat before sending the first turn so
+	// models that fold the system prompt into the first user message still
+	// expose it via RenderMessage when RenderPreface is empty.
+	preface, err := chat.Conversation().RenderPreface()
+	if err != nil {
+		t.Fatalf("Conversation.RenderPreface: %v", err)
+	}
+	if preface == "" {
+		firstUser, renderErr := chat.Conversation().RenderMessage(`{"role":"user","content":"hello"}`)
+		if renderErr != nil {
+			t.Fatalf("Conversation.RenderMessage fallback after empty RenderPreface: %v", renderErr)
+		}
+		if !strings.Contains(firstUser, "helpful assistant") {
+			t.Errorf("RenderPreface returned empty and first user render lacked system prompt, got: %q", firstUser)
+		} else {
+			t.Logf("RenderPreface empty; verified system prompt folded into first user turn")
+		}
+	} else if !strings.Contains(preface, "helpful assistant") {
+		t.Errorf("expected rendered preface to contain system prompt, got: %q", preface)
+	}
+
+	// 2. Test Send
 	reply, err := chat.Send(ctx, "Reply with the single word: Paris")
 	if err != nil {
 		t.Fatalf("Send: %v", err)
@@ -41,18 +62,6 @@ func TestChat_Integration_Send(t *testing.T) {
 	}
 	if !strings.Contains(strings.ToLower(reply.Text()), "paris") {
 		t.Errorf("expected reply to contain 'paris', got: %q", reply.Text())
-	}
-
-	// 2. Test template introspection on Chat
-	preface, err := chat.Conversation().RenderPreface()
-	if err != nil {
-		t.Fatalf("Conversation.RenderPreface: %v", err)
-	}
-	if preface == "" {
-		t.Fatal("RenderPreface returned empty string")
-	}
-	if !strings.Contains(preface, "helpful assistant") {
-		t.Errorf("expected rendered preface to contain system prompt, got: %q", preface)
 	}
 }
 
