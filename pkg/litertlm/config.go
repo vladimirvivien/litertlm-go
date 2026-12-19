@@ -30,10 +30,15 @@ type jsonModelConfig struct {
 	ParallelSectionLoading      *bool    `json:"parallel_section_loading,omitempty"`
 	EnableYNNPACK               *bool    `json:"enable_ynnpack,omitempty"`
 	MaxVisionTokensPerImage     *int     `json:"max_vision_tokens_per_image,omitempty"`
+	MinVisionTokensPerImage     *int     `json:"min_vision_tokens_per_image,omitempty"`
+	AppleCoreAIComputeUnit      *string  `json:"apple_coreai_compute_unit,omitempty"`
 	MaxImages                   *int     `json:"max_images,omitempty"`
 	MetalResidencySet           *bool    `json:"metal_residency_set,omitempty"`
 	GPUDecodeStepsPerSync       *int     `json:"gpu_decode_steps_per_sync,omitempty"`
 	GPUWaitForWeightUploads     *bool    `json:"gpu_wait_for_weight_uploads,omitempty"`
+	GPUUseIRModel               *bool    `json:"gpu_use_ir_model,omitempty"`
+	HeadChunkedAttentionMiB     *int     `json:"head_chunked_attention_mib,omitempty"`
+	KVCacheType                 *string  `json:"kv_cache_type,omitempty"`
 	UseRingbuffersLocalAttn     *bool    `json:"use_ringbuffers_local_attention,omitempty"`
 	SingleThreadedExecution     *bool    `json:"single_threaded_execution,omitempty"`
 	EnableDebugger              *bool    `json:"enable_debugger,omitempty"`
@@ -159,6 +164,12 @@ func (c *clientConfig) applyModelConfig(mc *jsonModelConfig) error {
 	if mc.MaxVisionTokensPerImage != nil {
 		c.maxVisionTokensPerImage = mc.MaxVisionTokensPerImage
 	}
+	if mc.MinVisionTokensPerImage != nil {
+		c.minVisionTokensPerImage = mc.MinVisionTokensPerImage
+	}
+	if mc.AppleCoreAIComputeUnit != nil {
+		c.appleCoreAIComputeUnit = *mc.AppleCoreAIComputeUnit
+	}
 	if mc.MaxImages != nil {
 		c.maxImages = mc.MaxImages
 	}
@@ -170,6 +181,19 @@ func (c *clientConfig) applyModelConfig(mc *jsonModelConfig) error {
 	}
 	if mc.GPUWaitForWeightUploads != nil {
 		c.gpuWaitForWeightUploads = mc.GPUWaitForWeightUploads
+	}
+	if mc.GPUUseIRModel != nil {
+		c.gpuUseIRModel = mc.GPUUseIRModel
+	}
+	if mc.HeadChunkedAttentionMiB != nil {
+		c.headChunkedAttentionMiB = mc.HeadChunkedAttentionMiB
+	}
+	if mc.KVCacheType != nil {
+		kt, err := parseKVCacheType(*mc.KVCacheType)
+		if err != nil {
+			return err
+		}
+		c.kvCacheType = new(kt)
 	}
 	if mc.UseRingbuffersLocalAttn != nil {
 		c.useRingbuffersLocalAttn = mc.UseRingbuffersLocalAttn
@@ -293,5 +317,16 @@ func parseSpeculativeDecodingMode(s string) (SpeculativeDecodingMode, error) {
 		return SpeculativeDecodingAdaptive, nil
 	default:
 		return 0, fmt.Errorf("unknown speculative decoding mode %q (use off | on | adaptive)", s)
+	}
+}
+
+func parseKVCacheType(s string) (KVCacheType, error) {
+	switch strings.ToLower(s) {
+	case "default", "":
+		return KVCacheDefault, nil
+	case "int8":
+		return KVCacheInt8, nil
+	default:
+		return 0, fmt.Errorf("unknown kv_cache_type %q (use default | int8)", s)
 	}
 }

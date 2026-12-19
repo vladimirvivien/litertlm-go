@@ -112,10 +112,37 @@ func (s EmbeddingEngineSettings) SetVisionTokensPerImage(n int) error {
 		"embedding_engine_settings_set_vision_tokens_per_image", int32(n))
 }
 
+// SetMinVisionTokensPerImage sets the minimum number of vision tokens per image
+// for embedding engines (requires LiteRT-LM C API 1.2.0+). Pass 0 to load every
+// signature up to the maximum vision tokens per image; negative values unset
+// the option to restore the engine default.
+func (s EmbeddingEngineSettings) SetMinVisionTokensPerImage(n int) error {
+	if err := requireAPIVersion(1, 2); err != nil {
+		return err
+	}
+	return setHandleScalar(s, "embedding engine settings", embeddingEngineSettingsSetMinVisionTokensPerImageFunc,
+		"embedding_engine_settings_set_min_vision_tokens_per_image", int32(n))
+}
+
 // SetActivationDataType selects the activation precision (0=F32, 1=F16, 2=I16, 3=I8).
 func (s EmbeddingEngineSettings) SetActivationDataType(t int) error {
 	return setHandleScalar(s, "embedding engine settings", embeddingEngineSettingsSetActivationDataTypeFunc,
 		"embedding_engine_settings_set_activation_data_type", int32(t))
+}
+
+// SetAppleCoreAIComputeUnit sets the compute unit preferred by the Apple CoreAI
+// NPU backend for main, vision, and audio executors. Returns *CError wrapping
+// ErrUnimplemented when the loaded library was built without
+// LITERT_LM_APPLE_COREAI_ENABLED.
+func (s EmbeddingEngineSettings) SetAppleCoreAIComputeUnit(unit string) error {
+	if s == 0 {
+		return fmt.Errorf("litertlm: embedding_engine_settings_set_apple_coreai_compute_unit: invalid embedding engine settings")
+	}
+	if unit == "" {
+		return fmt.Errorf("litertlm: embedding_engine_settings_set_apple_coreai_compute_unit: empty compute unit: %w", ErrInvalidArgument)
+	}
+	return setHandleString(s, "embedding engine settings", embeddingEngineSettingsSetAppleCoreAIComputeUnitFunc,
+		"embedding_engine_settings_set_apple_coreai_compute_unit", unit)
 }
 
 // ---- EmbeddingOptions ----
@@ -569,6 +596,12 @@ func validateEmbeddingClientConfig(cfg *clientConfig) error {
 		return unsupported("WithAudioLoRARank")
 	case len(cfg.supportedAudioLoraRanks) > 0:
 		return unsupported("WithSupportedAudioLoRARanks")
+	case cfg.gpuUseIRModel != nil:
+		return unsupported("WithGPUUseIRModel")
+	case cfg.headChunkedAttentionMiB != nil:
+		return unsupported("WithHeadChunkedAttentionMiB")
+	case cfg.kvCacheType != nil:
+		return unsupported("WithKVCacheType")
 	}
 	return nil
 }
@@ -655,8 +688,18 @@ func applyEmbeddingSettings(s EmbeddingEngineSettings, cfg *clientConfig) error 
 			return err
 		}
 	}
+	if cfg.minVisionTokensPerImage != nil {
+		if err := s.SetMinVisionTokensPerImage(*cfg.minVisionTokensPerImage); err != nil {
+			return err
+		}
+	}
 	if cfg.activationDataType != nil {
 		if err := s.SetActivationDataType(*cfg.activationDataType); err != nil {
+			return err
+		}
+	}
+	if cfg.appleCoreAIComputeUnit != "" {
+		if err := s.SetAppleCoreAIComputeUnit(cfg.appleCoreAIComputeUnit); err != nil {
 			return err
 		}
 	}
@@ -880,6 +923,8 @@ func appendPartsToInputData(dst []InputData, parts []Part) ([]InputData, error) 
 			in, err = NewBinaryInput(InputImage, p.data)
 		case partAudio:
 			in, err = NewBinaryInput(InputAudio, p.data)
+		case partVideo:
+			err = fmt.Errorf("litertlm: video parts are not supported by embedding engines: %w", ErrInvalidArgument)
 		default:
 			err = fmt.Errorf("litertlm: unsupported part kind %d", p.kind)
 		}

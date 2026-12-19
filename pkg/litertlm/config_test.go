@@ -288,4 +288,47 @@ func TestWithConfigFile_EmbeddingFields(t *testing.T) {
 	if ergoCfg.maxQueueDepth == nil || *ergoCfg.maxQueueDepth != 2 {
 		t.Errorf("maxQueueDepth = %v, want 2", ergoCfg.maxQueueDepth)
 	}
+
+	v092Path := filepath.Join(tmp, "v092_config.json")
+	if err := os.WriteFile(v092Path, []byte(`{
+		"default": {
+			"min_vision_tokens_per_image": 70,
+			"apple_coreai_compute_unit": "ALL",
+			"gpu_use_ir_model": true,
+			"head_chunked_attention_mib": 32,
+			"kv_cache_type": "int8"
+		}
+	}`), 0o600); err != nil {
+		t.Fatalf("WriteFile v092: %v", err)
+	}
+	v092Cfg := clientConfig{}
+	WithConfigFile(v092Path, "")(&v092Cfg)
+	if v092Cfg.err != nil {
+		t.Fatalf("unexpected v092 config error: %v", v092Cfg.err)
+	}
+	if v092Cfg.minVisionTokensPerImage == nil || *v092Cfg.minVisionTokensPerImage != 70 {
+		t.Errorf("minVisionTokensPerImage = %v, want 70", v092Cfg.minVisionTokensPerImage)
+	}
+	if v092Cfg.appleCoreAIComputeUnit != "ALL" {
+		t.Errorf("appleCoreAIComputeUnit = %q, want ALL", v092Cfg.appleCoreAIComputeUnit)
+	}
+	if v092Cfg.gpuUseIRModel == nil || !*v092Cfg.gpuUseIRModel {
+		t.Errorf("gpuUseIRModel = %v, want true", v092Cfg.gpuUseIRModel)
+	}
+	if v092Cfg.headChunkedAttentionMiB == nil || *v092Cfg.headChunkedAttentionMiB != 32 {
+		t.Errorf("headChunkedAttentionMiB = %v, want 32", v092Cfg.headChunkedAttentionMiB)
+	}
+	if v092Cfg.kvCacheType == nil || *v092Cfg.kvCacheType != KVCacheInt8 {
+		t.Errorf("kvCacheType = %v, want KVCacheInt8", v092Cfg.kvCacheType)
+	}
+
+	badKVPath := filepath.Join(tmp, "bad_kv.json")
+	if err := os.WriteFile(badKVPath, []byte(`{"default":{"kv_cache_type":"fp8"}}`), 0o600); err != nil {
+		t.Fatalf("WriteFile bad kv: %v", err)
+	}
+	badKVCfg := clientConfig{}
+	WithConfigFile(badKVPath, "")(&badKVCfg)
+	if badKVCfg.err == nil {
+		t.Fatal("expected error for invalid kv_cache_type")
+	}
 }

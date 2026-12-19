@@ -291,3 +291,23 @@ func (o OverflowStrategy) String() string {
 		return "OverflowStrategy(" + strconv.Itoa(int(o)) + ")"
 	}
 }
+
+// KVCacheType mirrors `LiteRtLmKvCacheType` in c/experimental.h.
+type KVCacheType int32
+
+const (
+	KVCacheDefault KVCacheType = 0
+	KVCacheInt8    KVCacheType = 1
+)
+
+// String returns the human-readable name of the KV cache type.
+func (k KVCacheType) String() string {
+	switch k {
+	case KVCacheDefault:
+		return "Default"
+	case KVCacheInt8:
+		return "Int8"
+	default:
+		return "KVCacheType(" + strconv.Itoa(int(k)) + ")"
+	}
+}

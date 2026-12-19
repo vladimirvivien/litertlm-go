@@ -37,6 +37,8 @@ Embedding-specific construction options:
 | `WithMaxInputLength(n)` | Cap text encoder signature length (non-positive unsets). |
 | `WithMinInputLength(n)` | Set minimum text encoder signature length (negative unsets). |
 | `WithMaxVisionTokensPerImage(n)` | Set target vision tokens per image on embedding engines. |
+| `WithMinVisionTokensPerImage(n)` | Set minimum vision tokens per image (`0` loads all signatures up to max; negative unsets; C API `1.2.0+`). |
+| `WithAppleCoreAIComputeUnit(unit)` | Set preferred compute unit for Apple CoreAI NPU backends (returns `ErrUnimplemented` when built without CoreAI support). |
 | `WithActivationDataType(t)` | Select activation precision (`0=F32`, `1=F16`, `2=I16`, `3=I8`). |
 
 Verify model type and native output dimensions before loading with `litertlm.InspectModel` or `client.Capabilities()` (`EmbeddingClient.Capabilities()` caches the parsed snapshot and returns a defensive deep copy via `ModelCapabilities.Clone()`):
@@ -54,7 +56,7 @@ fmt.Printf("dim=%d signatures=%v\n", caps.EmbeddingDimension, caps.EmbeddingSign
 
 ## Generating Embeddings
 
-Use `Embed` for single strings, `EmbedBatch` to vectorize multiple strings in one native batch call, or `EmbedMulti` / `EmbedMultiBatch` when inputs include `Image` or `Audio` [`Part`](client.md#building-parts) segments alongside text.
+Use `Embed` for single strings, `EmbedBatch` to vectorize multiple strings in one native batch call, or `EmbedMulti` / `EmbedMultiBatch` when inputs include `Image` or `Audio` [`Part`](client.md#building-parts) segments alongside text. Passing `VideoFrames` to `EmbedMulti` / `EmbedMultiBatch` returns `ErrInvalidArgument`.
 
 ```go
 vecs, err := client.EmbedBatch(ctx, []string{

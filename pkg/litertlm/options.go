@@ -32,9 +32,14 @@ type clientConfig struct {
 	parallelSectionLoading     *bool
 	enableYNNPACK              *bool
 	maxVisionTokensPerImage    *int
+	minVisionTokensPerImage    *int
+	appleCoreAIComputeUnit     string
 	metalResidencySet          *bool
 	gpuDecodeStepsPerSync      *int
 	gpuWaitForWeightUploads    *bool
+	gpuUseIRModel              *bool
+	headChunkedAttentionMiB    *int
+	kvCacheType                *KVCacheType
 	useRingbuffersLocalAttn    *bool
 	singleThreadedExecution    *bool
 	enableDebugger             *bool
@@ -176,6 +181,42 @@ func WithYNNPACK(on bool) Option {
 // WithMaxVisionTokensPerImage caps vision tokens generated per image.
 func WithMaxVisionTokensPerImage(n int) Option {
 	return func(c *clientConfig) { c.maxVisionTokensPerImage = new(n) }
+}
+
+// WithMinVisionTokensPerImage sets the minimum number of vision tokens per image
+// for embedding engines (requires LiteRT-LM C API 1.2.0+). Pass 0 to load every
+// signature up to the maximum vision tokens per image; negative values unset.
+// Only supported by NewEmbeddingClient.
+func WithMinVisionTokensPerImage(n int) Option {
+	return func(c *clientConfig) { c.minVisionTokensPerImage = new(n) }
+}
+
+// WithAppleCoreAIComputeUnit sets the compute unit preferred by the Apple CoreAI
+// NPU backend for embedding engines. Returns ErrUnimplemented if the loaded
+// library was built without CoreAI support. Only supported by NewEmbeddingClient.
+func WithAppleCoreAIComputeUnit(unit string) Option {
+	return func(c *clientConfig) { c.appleCoreAIComputeUnit = unit }
+}
+
+// WithGPUUseIRModel toggles the experimental IrModel path on the GPU backend
+// (requires LiteRT-LM C API 1.1.0+).
+func WithGPUUseIRModel(enable bool) Option {
+	return func(c *clientConfig) { c.gpuUseIRModel = new(enable) }
+}
+
+// WithHeadChunkedAttentionMiB sets the experimental target chunk size in MiB
+// for splitting multi-token GQA prefill attention scores on the Artisan GPU
+// backend (requires LiteRT-LM C API 1.2.0+). Values < 0 disable, 0 autosizes,
+// and > 0 sets the target MiB. Safe no-op on other backends.
+func WithHeadChunkedAttentionMiB(mib int) Option {
+	return func(c *clientConfig) { c.headChunkedAttentionMiB = new(mib) }
+}
+
+// WithKVCacheType selects the experimental KV cache quantization type
+// (requires LiteRT-LM C API 1.2.0+). KVCacheInt8 enables dynamic INT8 KV cache
+// quantization on supported Artisan GPU models and safely falls back elsewhere.
+func WithKVCacheType(t KVCacheType) Option {
+	return func(c *clientConfig) { c.kvCacheType = new(t) }
 }
 
 // WithMetalResidencySet toggles Metal residency sets on Apple GPU backends.

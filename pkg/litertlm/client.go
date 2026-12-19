@@ -96,6 +96,10 @@ func validateClientConfig(cfg *clientConfig) error {
 		return fmt.Errorf("litertlm: New: %w: WithMaxInputLength is only supported by NewEmbeddingClient", ErrInvalidArgument)
 	case cfg.minInputLength != nil:
 		return fmt.Errorf("litertlm: New: %w: WithMinInputLength is only supported by NewEmbeddingClient", ErrInvalidArgument)
+	case cfg.minVisionTokensPerImage != nil:
+		return fmt.Errorf("litertlm: New: %w: WithMinVisionTokensPerImage is only supported by NewEmbeddingClient", ErrInvalidArgument)
+	case cfg.appleCoreAIComputeUnit != "":
+		return fmt.Errorf("litertlm: New: %w: WithAppleCoreAIComputeUnit is only supported by NewEmbeddingClient", ErrInvalidArgument)
 	}
 	return nil
 }
@@ -197,6 +201,21 @@ func applySettings(s EngineSettings, cfg *clientConfig) error {
 	}
 	if cfg.gpuWaitForWeightUploads != nil {
 		if err := s.SetGPUWaitForWeightUploads(*cfg.gpuWaitForWeightUploads); err != nil {
+			return err
+		}
+	}
+	if cfg.gpuUseIRModel != nil {
+		if err := s.SetGPUUseIRModel(*cfg.gpuUseIRModel); err != nil {
+			return err
+		}
+	}
+	if cfg.headChunkedAttentionMiB != nil {
+		if err := s.SetHeadChunkedAttentionMiB(*cfg.headChunkedAttentionMiB); err != nil {
+			return err
+		}
+	}
+	if cfg.kvCacheType != nil {
+		if err := s.SetKVCacheType(*cfg.kvCacheType); err != nil {
 			return err
 		}
 	}

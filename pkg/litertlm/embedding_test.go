@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/jupiterrider/ffi"
 )
 
 func TestEmbeddingHandles_ZeroSafe(t *testing.T) {
@@ -243,6 +245,9 @@ func TestNewEmbeddingClient_ValidationAndEnvFallback(t *testing.T) {
 		{"supported lora", WithSupportedLoRARanks([]int{8})},
 		{"audio lora", WithAudioLoRARank(4)},
 		{"supported audio lora", WithSupportedAudioLoRARanks([]int{4})},
+		{"gpu ir model", WithGPUUseIRModel(true)},
+		{"head chunked attention", WithHeadChunkedAttentionMiB(16)},
+		{"kv cache type", WithKVCacheType(KVCacheInt8)},
 	}
 	for _, tc := range incompatible {
 		t.Run(tc.name, func(t *testing.T) {
@@ -293,5 +298,51 @@ func TestEmbeddingClient_CapabilitiesReturnsCachedClone(t *testing.T) {
 	}
 	if got2.SupportedModalities[0] != ModalityText || got2.ModalityBackends[ModalityVision][0] != BackendTypeCPU {
 		t.Errorf("cached EmbeddingClient caps mutated: %+v", got2)
+	}
+}
+
+func TestEmbedding_V092OptionsAndVideoRejection(t *testing.T) {
+	f, err := VideoFramePixels([]byte{1, 2, 3}, 1, 1, nil)
+	if err != nil {
+		t.Fatalf("VideoFramePixels: %v", err)
+	}
+	vp, err := VideoFrames([]VideoFrame{f}, nil)
+	if err != nil {
+		t.Fatalf("VideoFrames: %v", err)
+	}
+	if _, err := partsToInputData([]Part{vp}); !errors.Is(err, ErrInvalidArgument) {
+		t.Errorf("partsToInputData(video) err = %v, want ErrInvalidArgument", err)
+	}
+
+	var cfg clientConfig
+	WithMinVisionTokensPerImage(0)(&cfg)
+	WithAppleCoreAIComputeUnit("ALL")(&cfg)
+	if cfg.minVisionTokensPerImage == nil || *cfg.minVisionTokensPerImage != 0 {
+		t.Errorf("minVisionTokensPerImage = %v, want 0", cfg.minVisionTokensPerImage)
+	}
+	if cfg.appleCoreAIComputeUnit != "ALL" {
+		t.Errorf("appleCoreAIComputeUnit = %q, want ALL", cfg.appleCoreAIComputeUnit)
+	}
+
+	withStubAPIVersion(t, 1, 1, 0)
+	if err := EmbeddingEngineSettings(1).SetMinVisionTokensPerImage(0); !errors.Is(err, ErrUnimplemented) {
+		t.Errorf("SetMinVisionTokensPerImage on 1.1.0 err = %v, want ErrUnimplemented", err)
+	}
+
+	orig := embeddingEngineSettingsSetAppleCoreAIComputeUnitFunc
+	t.Cleanup(func() { embeddingEngineSettingsSetAppleCoreAIComputeUnitFunc = orig })
+	missing := &lazyFun{
+		name: "litert_lm_embedding_engine_settings_set_apple_coreai_compute_unit",
+		ret:  &ffi.TypeSint32,
+		args: argsPtrPtr,
+		err:  &CError{Op: "symbol", Code: StatusUnimplemented, Message: "missing"},
+	}
+	missing.once.Do(func() {})
+	embeddingEngineSettingsSetAppleCoreAIComputeUnitFunc = missing
+	if err := EmbeddingEngineSettings(1).SetAppleCoreAIComputeUnit("CPU_ONLY"); !errors.Is(err, ErrUnimplemented) {
+		t.Errorf("SetAppleCoreAIComputeUnit missing symbol err = %v, want ErrUnimplemented", err)
+	}
+	if err := EmbeddingEngineSettings(1).SetAppleCoreAIComputeUnit(""); !errors.Is(err, ErrInvalidArgument) {
+		t.Errorf("SetAppleCoreAIComputeUnit empty err = %v, want ErrInvalidArgument", err)
 	}
 }

@@ -39,6 +39,7 @@ go run ./examples/<name> [-backend cpu|gpu]
 | `examples/clone/`             | `Chat.Clone` — branch a prefilled Chat into independent conversations that share KV state |
 | `examples/structured/`        | `GenerateData[T]` (typed JSON output via reflection)               |
 | `examples/vision/`            | `GenerateMulti` (image + text) with self-comparison against a sidecar |
+| `examples/video-frames/`      | `Chat.SendMulti` with caller-sampled video frames (`VideoFrameFile`, `VideoFramePixels`, `VideoFrames`) |
 | `examples/audio/`             | `GenerateMulti` (audio + text) — transcription with optional alignment vs a reference |
 | `examples/extract/`           | `GenerateDataMulti[T]` (image-to-typed-JSON) with self-comparison  |
 | `examples/cancel/`            | Cancelling a streaming generation via `context.WithCancel`         |

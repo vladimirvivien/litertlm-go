@@ -59,6 +59,9 @@ Use functional options to specify environment and inference engine settings.
 | `WithMetalResidencySet(on)`               | Enable Metal residency sets on Apple GPU backends.                        |
 | `WithGPUDecodeStepsPerSync(n)`            | Configure decode steps between GPU synchronizations.                      |
 | `WithGPUWaitForWeightUploads(on)`         | Wait for weight uploads to complete during GPU initialization.            |
+| `WithGPUUseIRModel(enable)`               | Experimental: toggle the `IrModel` path on GPU backends (C API `1.1+`).   |
+| `WithHeadChunkedAttentionMiB(mib)`        | Experimental: split multi-token GQA prefill attention scores on Artisan GPU (`< 0` disables, `0` autosizes, `> 0` target MiB; C API `1.2.0+`). |
+| `WithKVCacheType(t)`                      | Experimental: select `KVCacheDefault` or `KVCacheInt8` on supported Artisan GPU models (C API `1.2.0+`). |
 | `WithRingbuffersLocalAttention(on)`       | Store local attention KV caches in ringbuffers.                           |
 | `WithSingleThreadedExecution(on)`         | Run session execution on caller-driven threads rather than background workers. |
 | `WithDebuggerEnabled(on)`                 | Enable AI Edge Debugger trace captures under a writable `WithCacheDir` (requires C API `1.1+`; returns `ErrUnimplemented` on `1.0.0`). |
@@ -93,7 +96,7 @@ Use functional options to specify environment and inference engine settings.
 Store engine, speculative decoding, acceleration, thread-count, LoRA, and default sampler settings in a JSON file with a `"default"` block and per-model overrides under `"models"`. Load a profile with `litertlm.WithConfigFile("config.json", "model-profile")`; explicit Go options applied after `WithConfigFile` override profile fields.
 
 Supported keys inside each model entry include:
-`backend`, `vision_backend`, `audio_backend`, `auto_modalities`, `max_queue_depth`, `max_tokens`, `cache_dir`, `speculative_decoding_enabled`, `speculative_decoding_mode` (`"off"` | `"on"` | `"adaptive"`), `speculative_decoding_lenience`, `parallel_section_loading`, `enable_ynnpack`, `max_vision_tokens_per_image`, `metal_residency_set`, `gpu_decode_steps_per_sync`, `gpu_wait_for_weight_uploads`, `use_ringbuffers_local_attention`, `single_threaded_execution`, `enable_debugger`, `selected_signatures`, `num_threads`, `audio_num_threads`, `vision_dispatch_lib_dir`, `audio_dispatch_lib_dir`, `max_input_length`, `min_input_length`, `lora_rank`, `supported_lora_ranks`, `audio_lora_rank`, `supported_audio_lora_ranks`, `sampler_type` (`"top_k"` | `"top_p"` | `"greedy"`), `temperature`, `top_k`, `top_p`, `seed`, `lib_path`, `lib_name`, and `model_path`.
+`backend`, `vision_backend`, `audio_backend`, `auto_modalities`, `max_queue_depth`, `max_tokens`, `cache_dir`, `speculative_decoding_enabled`, `speculative_decoding_mode` (`"off"` | `"on"` | `"adaptive"`), `speculative_decoding_lenience`, `parallel_section_loading`, `enable_ynnpack`, `max_vision_tokens_per_image`, `min_vision_tokens_per_image`, `apple_coreai_compute_unit`, `metal_residency_set`, `gpu_decode_steps_per_sync`, `gpu_wait_for_weight_uploads`, `gpu_use_ir_model`, `head_chunked_attention_mib`, `kv_cache_type` (`"default"` | `"int8"`), `use_ringbuffers_local_attention`, `single_threaded_execution`, `enable_debugger`, `selected_signatures`, `num_threads`, `audio_num_threads`, `vision_dispatch_lib_dir`, `audio_dispatch_lib_dir`, `max_input_length`, `min_input_length`, `lora_rank`, `supported_lora_ranks`, `audio_lora_rank`, `supported_audio_lora_ranks`, `sampler_type` (`"top_k"` | `"top_p"` | `"greedy"`), `temperature`, `top_k`, `top_p`, `seed`, `lib_path`, `lib_name`, and `model_path`.
 
 See [`examples/config-file/`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/config-file).
 
@@ -233,6 +236,7 @@ conversation state, use `Chat.SendMulti` / `Chat.SendMultiStream`
 | `ImageWithMIME(b, "image/jpeg")`     | Explicit MIME (jpeg / png / webp / gif / bmp).          |
 | `ImageFromFile(path)`                | Read file; MIME from extension.                         |
 | `Audio(b)` / `AudioWithMIME(b, mime)` / `AudioFromFile(path)` | Audio analogues. |
+| `VideoFrames(frames, fps)`           | Sequence of caller-sampled `VideoFrame` values (`VideoFrameImage`, `VideoFrameFile`, `VideoFramePixels`) with optional FPS. |
 
 ### Example — vision Q&A
 

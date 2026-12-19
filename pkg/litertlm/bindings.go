@@ -279,7 +279,9 @@ var (
 	embeddingEngineSettingsSetMaxInputLengthFunc             = &lazyFun{name: "litert_lm_embedding_engine_settings_set_max_input_length", ret: &ffi.TypeSint32, args: argsPtrSint32}
 	embeddingEngineSettingsSetMinInputLengthFunc             = &lazyFun{name: "litert_lm_embedding_engine_settings_set_min_input_length", ret: &ffi.TypeSint32, args: argsPtrSint32}
 	embeddingEngineSettingsSetVisionTokensPerImageFunc       = &lazyFun{name: "litert_lm_embedding_engine_settings_set_vision_tokens_per_image", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	embeddingEngineSettingsSetMinVisionTokensPerImageFunc    = &lazyFun{name: "litert_lm_embedding_engine_settings_set_min_vision_tokens_per_image", ret: &ffi.TypeSint32, args: argsPtrSint32}
 	embeddingEngineSettingsSetActivationDataTypeFunc         = &lazyFun{name: "litert_lm_embedding_engine_settings_set_activation_data_type", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	embeddingEngineSettingsSetAppleCoreAIComputeUnitFunc     = &lazyFun{name: "litert_lm_embedding_engine_settings_set_apple_coreai_compute_unit", ret: &ffi.TypeSint32, args: argsPtrPtr}
 
 	// ---- Embedding Options ----
 	embeddingOptionsCreateFunc                   = &lazyFun{name: "litert_lm_embedding_options_create", ret: &ffi.TypeSint32, args: argsPtr}
@@ -328,12 +330,15 @@ var (
 	modelSyncResultGetCachedPathFunc             = &lazyFun{name: "litert_lm_model_sync_result_get_cached_path", ret: &ffi.TypeSint32, args: argsPtrPtr}
 
 	// ---- Experimental Hooks (c/experimental.h) ----
-	experimentalEngineUpdateGpuEnableMetalResidencySetFunc = &lazyFun{name: "litert_lm_experimental_engine_update_gpu_enable_metal_residency_set", ret: &ffi.TypeSint32, args: argsPtrUint8}
-	experimentalEngineSettingsSetEnableDebuggerFunc        = &lazyFun{name: "litert_lm_experimental_engine_settings_set_enable_debugger", ret: &ffi.TypeSint32, args: argsPtrUint8}
-	experimentalSessionGetDebugInfoFunc                    = &lazyFun{name: "litert_lm_experimental_session_get_debug_info", ret: &ffi.TypeSint32, args: argsPtrPtr}
-	experimentalConversationGetSessionDebugInfoFunc        = &lazyFun{name: "litert_lm_experimental_conversation_get_session_debug_info", ret: &ffi.TypeSint32, args: argsPtrPtr}
-	experimentalSessionDebugInfoDeleteFunc                 = &lazyFun{name: "litert_lm_experimental_session_debug_info_delete", ret: &ffi.TypeVoid, args: argsPtr}
-	experimentalSessionDebugInfoGetCaptureDirFunc          = &lazyFun{name: "litert_lm_experimental_session_debug_info_get_capture_dir", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	experimentalEngineUpdateGpuEnableMetalResidencySetFunc   = &lazyFun{name: "litert_lm_experimental_engine_update_gpu_enable_metal_residency_set", ret: &ffi.TypeSint32, args: argsPtrUint8}
+	experimentalEngineSettingsSetEnableDebuggerFunc          = &lazyFun{name: "litert_lm_experimental_engine_settings_set_enable_debugger", ret: &ffi.TypeSint32, args: argsPtrUint8}
+	experimentalEngineSettingsSetGPUUseIRModelFunc           = &lazyFun{name: "litert_lm_experimental_engine_settings_set_gpu_use_ir_model", ret: &ffi.TypeSint32, args: argsPtrUint8}
+	experimentalEngineSettingsSetHeadChunkedAttentionMiBFunc = &lazyFun{name: "litert_lm_experimental_engine_settings_set_head_chunked_attention_mib", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	experimentalEngineSettingsSetKVCacheTypeFunc             = &lazyFun{name: "litert_lm_experimental_engine_settings_set_kv_cache_type", ret: &ffi.TypeSint32, args: argsPtrSint32}
+	experimentalSessionGetDebugInfoFunc                      = &lazyFun{name: "litert_lm_experimental_session_get_debug_info", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	experimentalConversationGetSessionDebugInfoFunc          = &lazyFun{name: "litert_lm_experimental_conversation_get_session_debug_info", ret: &ffi.TypeSint32, args: argsPtrPtr}
+	experimentalSessionDebugInfoDeleteFunc                   = &lazyFun{name: "litert_lm_experimental_session_debug_info_delete", ret: &ffi.TypeVoid, args: argsPtr}
+	experimentalSessionDebugInfoGetCaptureDirFunc            = &lazyFun{name: "litert_lm_experimental_session_debug_info_get_capture_dir", ret: &ffi.TypeSint32, args: argsPtrPtr}
 )
 
 // loadFuncs stashes the opened library so lazyFun can resolve symbols

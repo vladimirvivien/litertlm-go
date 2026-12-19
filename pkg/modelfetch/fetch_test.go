@@ -114,6 +114,21 @@ func TestResolveModelIdentifier(t *testing.T) {
 			wantFilename: "medgemma-2-e4b-it.litertlm",
 		},
 		{
+			in:           "litert-community/embeddinggemma-biomed-740m-litert-lm",
+			wantURL:      "https://huggingface.co/litert-community/embeddinggemma-biomed-740m-litert-lm/resolve/main/embeddinggemma-biomed-740m.litertlm",
+			wantFilename: "embeddinggemma-biomed-740m.litertlm",
+		},
+		{
+			in:           "litert-community/Qwen4-35B-A3B",
+			wantURL:      "https://huggingface.co/litert-community/Qwen4-35B-A3B/resolve/main/Qwen4-35B-A3B.litertlm",
+			wantFilename: "Qwen4-35B-A3B.litertlm",
+		},
+		{
+			in:           "litert-community/gemma-4-26B-A4B-it-litert-lm:gpu",
+			wantURL:      "https://huggingface.co/litert-community/gemma-4-26B-A4B-it-litert-lm/resolve/main/gemma-4-26B-A4B-it-gpu.litertlm",
+			wantFilename: "gemma-4-26B-A4B-it-gpu.litertlm",
+		},
+		{
 			in:      "",
 			wantErr: true,
 		},

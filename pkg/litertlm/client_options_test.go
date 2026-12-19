@@ -572,3 +572,35 @@ func TestClient_CapabilitiesReturnsCachedClone(t *testing.T) {
 		t.Errorf("cached ModalityBackends mutated: %v", got2.ModalityBackends)
 	}
 }
+
+func TestV092_KVCacheTypeAndOptionValidation(t *testing.T) {
+	if got := KVCacheDefault.String(); got != "Default" {
+		t.Errorf("KVCacheDefault.String() = %q", got)
+	}
+	if got := KVCacheInt8.String(); got != "Int8" {
+		t.Errorf("KVCacheInt8.String() = %q", got)
+	}
+	if got := KVCacheType(42).String(); got != "KVCacheType(42)" {
+		t.Errorf("KVCacheType(42).String() = %q", got)
+	}
+
+	ctx := context.Background()
+	if _, err := New(ctx, WithModel("m.litertlm"), WithMinVisionTokensPerImage(0)); !errors.Is(err, ErrInvalidArgument) {
+		t.Errorf("New(WithMinVisionTokensPerImage) err = %v, want ErrInvalidArgument", err)
+	}
+	if _, err := New(ctx, WithModel("m.litertlm"), WithAppleCoreAIComputeUnit("CPU_ONLY")); !errors.Is(err, ErrInvalidArgument) {
+		t.Errorf("New(WithAppleCoreAIComputeUnit) err = %v, want ErrInvalidArgument", err)
+	}
+
+	withStubAPIVersion(t, 1, 0, 0)
+	if err := EngineSettings(1).SetGPUUseIRModel(true); !errors.Is(err, ErrUnimplemented) {
+		t.Errorf("SetGPUUseIRModel on 1.0.0 err = %v, want ErrUnimplemented", err)
+	}
+	withStubAPIVersion(t, 1, 1, 0)
+	if err := EngineSettings(1).SetHeadChunkedAttentionMiB(16); !errors.Is(err, ErrUnimplemented) {
+		t.Errorf("SetHeadChunkedAttentionMiB on 1.1.0 err = %v, want ErrUnimplemented", err)
+	}
+	if err := EngineSettings(1).SetKVCacheType(KVCacheInt8); !errors.Is(err, ErrUnimplemented) {
+		t.Errorf("SetKVCacheType on 1.1.0 err = %v, want ErrUnimplemented", err)
+	}
+}

@@ -40,6 +40,42 @@ func (s EngineSettings) SetEnableDebugger(enable bool) error {
 		"experimental_engine_settings_set_enable_debugger", enable)
 }
 
+// SetGPUUseIRModel toggles the IrModel path on the GPU backend (requires
+// LiteRT-LM C API 1.1.0+). Experimental API; may change in future releases.
+func (s EngineSettings) SetGPUUseIRModel(enable bool) error {
+	if err := requireAPIVersion(1, 1); err != nil {
+		return err
+	}
+	return setHandleBool(s, "engine settings", experimentalEngineSettingsSetGPUUseIRModelFunc,
+		"experimental_engine_settings_set_gpu_use_ir_model", enable)
+}
+
+// SetHeadChunkedAttentionMiB sets the target per-chunk size in MiB for
+// splitting multi-token GQA prefill attention scores on the Artisan GPU backend
+// (requires LiteRT-LM C API 1.2.0+). Values < 0 disable head-chunked attention,
+// 0 autosizes to available GPU memory, and > 0 sets the target size in MiB.
+// Safe no-op on other backends. Experimental API; may change in future releases.
+func (s EngineSettings) SetHeadChunkedAttentionMiB(mib int) error {
+	if err := requireAPIVersion(1, 2); err != nil {
+		return err
+	}
+	return setHandleScalar(s, "engine settings", experimentalEngineSettingsSetHeadChunkedAttentionMiBFunc,
+		"experimental_engine_settings_set_head_chunked_attention_mib", int32(mib))
+}
+
+// SetKVCacheType selects the KV cache quantization representation (requires
+// LiteRT-LM C API 1.2.0+). KVCacheInt8 enables dynamic INT8 KV cache
+// quantization on global attention layers for supported Artisan GPU models and
+// logs a warning while falling back to the default KV cache elsewhere.
+// Experimental API; may change in future releases.
+func (s EngineSettings) SetKVCacheType(t KVCacheType) error {
+	if err := requireAPIVersion(1, 2); err != nil {
+		return err
+	}
+	return setHandleScalar(s, "engine settings", experimentalEngineSettingsSetKVCacheTypeFunc,
+		"experimental_engine_settings_set_kv_cache_type", int32(t))
+}
+
 // Delete releases a SessionDebugInfo handle.
 func (d SessionDebugInfo) Delete() { deleteHandle(d, experimentalSessionDebugInfoDeleteFunc) }
 

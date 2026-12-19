@@ -125,9 +125,10 @@ When thinking is enabled (`WithThinking` / `WithTurnThinking`), reasoning tokens
 ### NPU Executor Metadata (`v0.20.0+`)
 Starting with LiteRT-LM `v0.20.0`, unset NPU execution flags resolve from `.litertlm` `LlmNpuExecutorMetadata`, and handwritten NPU components default to disabled unless enabled in bundle metadata or runtime flags (except KV-cache updates on ring-buffer models). In `v0.20.1`, `LlmNpuExecutorMetadata` adds opt-in `enable_npu_non_greedy_sampling` and `Conversation` defaults to `SaveContext`/`RestoreContext` ring-buffer rollback on NPU so `WithFilterChannelContentFromKVCache` remains usable on NPU backends.
 
-### GPU Buffer Sizing & Allocations
+### GPU Buffer Sizing, Head-Chunked Attention & INT8 KV Cache
 On GPU backends using WebGPU / Direct3D 12, individual buffer allocations are subject to driver and API limits (typically ~2 GB per single buffer allocation). 
 * Quantized `int4` formats (e.g., Gemma 3 12B/27B `int4`) partition tensor weights into sub-buffers to stay within standard GPU driver limits.
+* On LiteRT-LM `v0.21.0` (`C API 1.2.0+`), experimental options `WithGPUUseIRModel(enable)`, `WithHeadChunkedAttentionMiB(mib)` (`< 0` disables, `0` autosizes, `> 0` target MiB), and `WithKVCacheType(KVCacheInt8)` reduce peak intermediate score and KV-cache memory on supported Artisan GPU models and safely fall back elsewhere.
 * If a model fails during initialization with `failed to prepare engine`, verify available dedicated VRAM or switch to the CPU backend (`WithBackend("cpu")`).
 
 ## 5. Automated Model Downloading (`litertlm.FetchModel`)
