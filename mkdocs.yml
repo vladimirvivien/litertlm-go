@@ -103,4 +103,5 @@ nav:
       - Low-level API: low-level.md
   - Examples: examples.md
   - Supported models: models.md
+  - Testing battery: testing.md
   - Troubleshooting: troubleshooting.md

@@ -11,7 +11,7 @@ The test battery ([`pkg/litertlm/model_matrix_test.go`](https://github.com/vladi
 | Model Family | Target Processors | Parameter Range | CPU Backend | GPU Backend (Metal / WebGPU / D3D12) |
 |---|---|:---:|:---:|:---:|
 | **Gemma 3** | `gemma3` | 1B, 4B, 12B, 27B | ✅ | ✅ |
-| **Gemma 4** | `gemma4` | E2B, E4B, 12B | ✅ | ✅ |
+| **Gemma 4** | `gemma4` | E2B, E4B, 12B, 26B-A4B | ✅ | ✅ |
 | **MedGemma 2** | `gemma4` | E4B (`medgemma-2-e4b-it`, gated HF repo) | ✅ (text, medical images, audio) | — |
 | **Gemma 2** | `gemma2` | 2B, 9B, 27B | ✅ | ✅ |
 | **Qwen 2.5 / Qwen 3** | `qwen3`, `generic` | 0.5B, 1.5B, 3B, 7B, 14B, 32B | ✅ | ✅ (Single-turn) |
@@ -207,3 +207,5 @@ go test -race -v -run TestModelMatrix ./pkg/litertlm
 export LITERTLM_TEST_BACKEND="gpu"
 go test -race -v -run TestModelMatrix ./pkg/litertlm
 ```
+
+For the full multi-tier validation battery (CI micro-models, `v0.19.1` regression, local Windows GPU and Linux/WSL2 CPU matrices, and ephemeral GCP NVIDIA L4 GPU scripts for `gemma-4-26B-A4B-it-gpu`), see the [Testing & Validation Battery](testing.md) guide and [`scripts/test-battery/`](https://github.com/vladimirvivien/litertlm-go/tree/main/scripts/test-battery).

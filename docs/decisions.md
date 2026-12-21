@@ -11,6 +11,7 @@ The Decision Engine answers typed probabilistic questions about shared text inpu
 - **Option and level counts.** Choice and score questions accept **2 to 26** options or levels (labeled A–Z internally).
 - **Question IDs.** 1 to 1000 questions per request with unique IDs of 1 to 64 characters matching `[A-Za-z0-9_-]` and non-empty instructions. Option IDs must be non-empty, at most 128 bytes, with no control characters or leading/trailing whitespace.
 - **Temperature.** Optional softmax temperature via `WithDecisionTemperature(temp)` must be finite and `> 0`.
+- **Backend support (`v0.21.0`).** CPU and Windows WebGPU GPU execute `DecisionEngine` normally. On Linux Vulkan `GpuArtisan` (`gemma-4-*-gpu.litertlm`), the upstream runtime returns `*CError` wrapping `ErrUnimplemented` (`Decode for logits output not implemented for backend: GpuArtisan`).
 
 ## Question Types
 

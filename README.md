@@ -157,6 +157,7 @@ See [`examples/README.md`](./examples/README.md) for the complete index of 50 ru
 * [Structured Output](https://vladimirvivien.github.io/litertlm-go/structured-output/) — JSON extraction via `GenerateData[T]` and grammar constraints
 * [Low-Level API](https://vladimirvivien.github.io/litertlm-go/low-level/) — Prefill/decode, checkpoints, cloning, scoring, and handle lifetimes
 * [Supported Models](https://vladimirvivien.github.io/litertlm-go/models/) — Model support matrix, memory sizing, and tuning
+* [Testing Battery](https://vladimirvivien.github.io/litertlm-go/testing/) — Reproducible CI, local multi-model, and cloud NVIDIA L4 GPU validation
 * [Troubleshooting](https://vladimirvivien.github.io/litertlm-go/troubleshooting/) — Debugging loader, constraints, sampler, and acceleration issues
 
 ---
