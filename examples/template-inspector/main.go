@@ -18,6 +18,7 @@ func main() {
 	backend := flag.String("backend", "cpu", "inference backend (cpu | gpu)")
 	libPath := flag.String("lib", os.Getenv("LITERTLM_LIB"), "directory holding the LiteRT-LM shared libraries")
 	systemPrompt := flag.String("system", "You are a helpful assistant.", "system prompt")
+	promptTemplate := flag.String("template", "", "optional custom prompt template passed via WithPromptTemplate")
 	prompt := flag.String("prompt", "What is the capital of France?", "prompt text")
 	flag.Parse()
 
@@ -65,7 +66,11 @@ func main() {
 	defer client.Close()
 
 	// Initialize the Chat session with a system prompt
-	chat, err := client.NewChat(ctx, litertlm.WithSystemPrompt(*systemPrompt))
+	chatOpts := []litertlm.ChatOption{litertlm.WithSystemPrompt(*systemPrompt)}
+	if *promptTemplate != "" {
+		chatOpts = append(chatOpts, litertlm.WithPromptTemplate(*promptTemplate))
+	}
+	chat, err := client.NewChat(ctx, chatOpts...)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "new chat: %v\n", err)
 		os.Exit(1)

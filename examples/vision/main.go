@@ -27,6 +27,7 @@ func main() {
 	descriptionPath := flag.String("description", "", "path to the reference description file (required)")
 	prompt := flag.String("prompt", "Describe this image in 2-3 sentences.", "instruction sent with the image")
 	maxTokens := flag.Int("max-tokens", 4096, "engine token budget; vision needs >=4096 because image patches expand into many tokens")
+	visualTokens := flag.Int("visual-tokens", 0, "optional per-call visual token budget via WithVisualTokenBudget (0 = model default)")
 	flag.Parse()
 
 	ctx := context.Background()
@@ -99,10 +100,14 @@ func main() {
 
 	fmt.Printf("=== Image: %s ===\n", *imagePath)
 
+	var callOpts []litertlm.RuntimeOption
+	if *visualTokens > 0 {
+		callOpts = append(callOpts, litertlm.WithVisualTokenBudget(*visualTokens))
+	}
 	description, err := client.GenerateMulti(ctx, []litertlm.Part{
 		img,
 		litertlm.Text(*prompt),
-	})
+	}, callOpts...)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "describe: %v\n", err)
 		os.Exit(1)

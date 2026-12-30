@@ -19,8 +19,14 @@ func main() {
 	libPath := flag.String("lib", os.Getenv("LITERTLM_LIB"), "directory holding LiteRT-LM shared libs (falls back to LITERTLM_LIB env)")
 	backend := flag.String("backend", "cpu", "inference backend (cpu | gpu)")
 	budget := flag.Int("budget", 128, "thinking token budget for turn 1 (-1 for unlimited)")
+	unlimited := flag.Bool("unlimited", false, "use ThinkingBudgetUnlimited for turn 1 (overrides -budget)")
 	maxOutput := flag.Int("max-output", 192, "max output tokens per turn")
 	flag.Parse()
+
+	turnBudget := *budget
+	if *unlimited || turnBudget < 0 {
+		turnBudget = litertlm.ThinkingBudgetUnlimited
+	}
 
 	ctx := context.Background()
 	resolvedLib := *libPath
@@ -66,7 +72,7 @@ func main() {
 	chat, err := client.NewChat(ctx,
 		litertlm.WithThinking(litertlm.ThinkingConfig{
 			Enabled:     true,
-			TokenBudget: *budget,
+			TokenBudget: turnBudget,
 		}),
 		litertlm.WithFilterChannelContentFromKVCache(true),
 	)

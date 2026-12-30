@@ -45,8 +45,11 @@ LITERTLM_LIB=/abs/path/to/lib \
 | `-get-model` | `""` (Hugging Face repo/shorthand or URL)                    |
 | `-get-lib`   | `""` (e.g. `v0.21.0`)                                        |
 | `-lib`       | `$LITERTLM_LIB`                                              |
-| `-prompt`    | `"Summarise Go's approach to concurrency in one paragraph."` |
-| `-max`       | `1024`                                                       |
+| `-prompt`         | `"Summarise Go's approach to concurrency in one paragraph."` |
+| `-max`            | `1024`                                                       |
+| `-kv-cache`       | `""` (`default` or `int8`; experimental Artisan GPU, C API `1.2.0+`) |
+| `-head-chunk-mib` | unset (`< 0` disables, `0` autosizes, `> 0` target MiB; C API `1.2.0+`) |
+| `-gpu-ir`         | unset (`true` / `false` for `WithGPUUseIRModel`; C API `1.1.0+`) |
 
 ## Expected output
 

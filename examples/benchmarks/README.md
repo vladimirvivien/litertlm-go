@@ -5,7 +5,8 @@ Contrast the two per-generation benchmark surfaces against the same
 
 | Path | Producer | Accessor | Return |
 |---|---|---|---|
-| High-level | `Client.GenerateResponse` | `Response.Benchmark()` | `*litertlm.Benchmark` — pure-Go snapshot; no handle to manage. |
+| High-level (one-shot) | `Client.GenerateResponse` | `Response.Benchmark()` | `*litertlm.Benchmark` — pure-Go snapshot; no handle to manage. |
+| High-level (multi-turn) | `Chat.Send` | `Chat.Benchmark()` | `*litertlm.Benchmark` — cumulative totals and last-turn rates across turns. |
 | Low-level | `Session.GenerateContent` | `Session.BenchmarkInfo()` | `litertlm.BenchmarkInfo` — C-side handle; caller `Delete()`s it. |
 
 Both require `WithBenchmarkEnabled()` at `New` time. Without it,

@@ -92,6 +92,13 @@ func main() {
 		fmt.Print(chunk.Text)
 		if chunk.Final {
 			fmt.Println()
+			if chunk.FinishReason != "" {
+				fmt.Printf("[finish_reason=%s]\n", chunk.FinishReason)
+			}
+			if chunk.ExecutorStats != nil {
+				fmt.Printf("[executor_stats module=%q metrics=%d latencies=%d]\n",
+					chunk.ExecutorStats.ModuleName, len(chunk.ExecutorStats.Metrics), len(chunk.ExecutorStats.LatenciesUs))
+			}
 		}
 	}
 }

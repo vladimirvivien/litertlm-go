@@ -5,15 +5,17 @@ Demonstrates OpenAI-style `WithToolChoice` policies (`ToolChoiceAuto`,
 `ToolChoiceAllowedTools`) paired with `WithConstrainedDecoding(true)` and
 registered Go tools.
 
-Requires LiteRT-LM C API `1.1.0+` (`v0.20.1`). On C API `1.0.0` (`v0.19.1`)
+Requires LiteRT-LM C API `1.1.0+` (`v0.20.1+`). On C API `1.0.0` (`v0.19.1`)
 runtimes, `WithToolChoice` returns `litertlm.ErrUnimplemented`.
 
 > [!NOTE]
-> Official `v0.20.1+` prebuilt binaries support `ToolChoiceAuto()`. Policies
+> Starting in LiteRT-LM `v0.21.0` (`C API 1.2.0`), LLGuidance is the default
+> tool-calling constraint backend in official prebuilt binaries. On older
+> `v0.20.x` prebuilt binaries, only `ToolChoiceAuto()` is enabled and policies
 > other than `"auto"` (`ToolChoiceNone`, `ToolChoiceRequired`,
-> `ToolChoiceFunction`, `ToolChoiceAllowedTools`) require compiling LiteRT-LM
-> from source with `--define=LITERT_LM_FST_CONSTRAINTS_DISABLED=1`; against
-> official prebuilts they return `litertlm.ErrFailedPrecondition`.
+> `ToolChoiceFunction`, `ToolChoiceAllowedTools`) return
+> `litertlm.ErrFailedPrecondition` unless compiled from source with
+> `--define=LITERT_LM_FST_CONSTRAINTS_DISABLED=1`.
 
 ## Run
 
@@ -23,10 +25,10 @@ go run ./examples/tool-choice \
     -model /abs/path/to/model.litertlm
 ```
 
-Or point at a custom source build:
+Or point at an existing local library directory:
 
 ```bash
 go run ./examples/tool-choice \
-    -lib /abs/path/to/litertlm-1.1.0-lib \
+    -lib /abs/path/to/litertlm-lib \
     -model /abs/path/to/model.litertlm
 ```

@@ -36,6 +36,7 @@ go run ./examples/<name> [-backend cpu|gpu]
 | `examples/bot/`               | Persistent multimodal chatbot — slash commands, `MEM.log` history, image / audio attachments via `-attach`, replay through `WithInitialMessages` on restart |
 | `examples/conversation/`      | `Chat` + `NewRawTool` + manual dispatch via `Reply.ToolCalls`      |
 | `examples/autotool/`          | `Chat` + `RegisterTool` + auto-dispatch                            |
+| `examples/tool-observer/`     | Standalone `NewTool`, `WithToolObserver`, parallel `WithMaxConcurrentTools`, and `WithReturnToolRequests` |
 | `examples/tool-policy/`       | `WithToolPolicy(ToolPolicyReturnOnError vs ToolPolicyInformOnError)` — handler-error behavior under auto-dispatch |
 | `examples/clone/`             | `Chat.Clone` — branch a prefilled Chat into independent conversations that share KV state |
 | `examples/structured/`        | `GenerateData[T]` (typed JSON output via reflection)               |
@@ -44,6 +45,8 @@ go run ./examples/<name> [-backend cpu|gpu]
 | `examples/audio/`             | `GenerateMulti` (audio + text) — transcription with optional alignment vs a reference |
 | `examples/extract/`           | `GenerateDataMulti[T]` (image-to-typed-JSON) with self-comparison  |
 | `examples/cancel/`            | Cancelling a streaming generation via `context.WithCancel`         |
+| `examples/pending-message/`   | Prefill-only turn batching with `WithHasPendingMessage`, `FinishReason`, and `ExecutorStats` (C API `1.2.0+`) |
+| `examples/queue-limit/`       | Bounded concurrency and `ErrBusy` backpressure via `WithMaxQueueDepth` |
 | `examples/prefill-decode/`    | Explicit two-phase generation (low-level)                          |
 | `examples/conversation-lowlevel/` | Low-level twin of Chat: hand-built `SessionConfig` + `ConversationConfig` + `SendMessage` + `RenderMessage` + `BenchmarkInfo` |
 | `examples/score/`             | `ScoreTexts` + `Score` / `TokenLength` (low-level)                 |

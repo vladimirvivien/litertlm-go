@@ -18,7 +18,8 @@ func main() {
 	getModel := flag.String("get-model", "", "download model from Hugging Face or URL if set (e.g. litert-community/gemma3-1b-it-int4)")
 	getLib := flag.String("get-lib", "", "download LiteRT-LM shared library version if set (e.g. v0.21.0)")
 	libPath := flag.String("lib", os.Getenv("LITERTLM_LIB"), "directory holding LiteRT-LM shared libs (falls back to LITERTLM_LIB env)")
-	backend := flag.String("backend", "cpu", "inference backend (cpu | gpu)")
+	backend := flag.String("backend", "cpu", "inference backend (cpu | gpu | npu, or \"\" for engine default on C API 1.2.0+)")
+	openClient := flag.Bool("open-client", false, "open a Client and query cached client.Capabilities() instead of InspectModel only")
 	asJSON := flag.Bool("json", false, "output capabilities formatted as JSON")
 	flag.Parse()
 
@@ -52,14 +53,32 @@ func main() {
 		os.Exit(2)
 	}
 
-	if resolvedLib != "" {
-		if err := litertlm.Load(resolvedLib, *backend, ""); err != nil {
-			fmt.Fprintf(os.Stderr, "load library: %v\n", err)
+	var (
+		caps *litertlm.ModelCapabilities
+		err  error
+	)
+	if *openClient {
+		litertlm.SetMinLogLevel(litertlm.LogQuiet)
+		client, newErr := litertlm.New(ctx,
+			litertlm.WithLib(resolvedLib),
+			litertlm.WithModel(resolvedModel),
+			litertlm.WithBackend(*backend),
+		)
+		if newErr != nil {
+			fmt.Fprintf(os.Stderr, "new client: %v\n", newErr)
 			os.Exit(1)
 		}
+		defer func() { _ = client.Close() }()
+		caps, err = client.Capabilities()
+	} else {
+		if resolvedLib != "" {
+			if loadErr := litertlm.Load(resolvedLib, *backend, ""); loadErr != nil {
+				fmt.Fprintf(os.Stderr, "load library: %v\n", loadErr)
+				os.Exit(1)
+			}
+		}
+		caps, err = litertlm.InspectModel(resolvedModel)
 	}
-
-	caps, err := litertlm.InspectModel(resolvedModel)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "inspect model: %v\n", err)
 		os.Exit(1)

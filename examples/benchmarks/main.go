@@ -1,11 +1,9 @@
 // benchmarks contrasts two per-generation benchmark surfaces on the
 // same Client and Engine:
 //
-//   - The high-level path: Response.Benchmark() snapshots into a
-//     pure-Go *Benchmark when Client was built with
-//     WithBenchmarkEnabled.
-//   - The low-level path: Session.BenchmarkInfo() returns a C-side
-//     handle the caller deletes.
+//   - Response.Benchmark() for one-shot GenerateResponse calls.
+//   - Chat.Benchmark() for cumulative multi-turn Chat metrics.
+//   - Session.BenchmarkInfo() for the low-level C-side handle.
 //
 // See README.md in this directory for prerequisites and usage.
 package main
@@ -89,6 +87,35 @@ func main() {
 			os.Exit(1)
 		}
 		printGoBenchmark(b)
+	}
+
+	fmt.Println("=== Multi-turn Chat (Chat.Benchmark) ===")
+	chat, err := client.NewChat(ctx)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "new chat: %v\n", err)
+		os.Exit(1)
+	}
+	defer func() { _ = chat.Close() }()
+
+	if _, err = chat.Send(ctx, "Name two benefits of static typing in one sentence."); err != nil {
+		fmt.Fprintf(os.Stderr, "chat turn 1: %v\n", err)
+		os.Exit(1)
+	}
+	if _, err = chat.Send(ctx, "Now give a short Go example."); err != nil {
+		fmt.Fprintf(os.Stderr, "chat turn 2: %v\n", err)
+		os.Exit(1)
+	}
+	cb, err := chat.Benchmark()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "chat benchmark: %v\n", err)
+		os.Exit(1)
+	}
+	if cb != nil {
+		printGoBenchmark(cb)
+		fmt.Printf("  Total prefill tokens: %d   Total decode tokens: %d\n",
+			cb.TotalPrefillTokens(), cb.TotalDecodeTokens())
+		fmt.Printf("  Last prefill: %.1f tok/s   Last decode: %.1f tok/s\n\n",
+			cb.LastPrefillTokensPerSec(), cb.LastDecodeTokensPerSec())
 	}
 
 	fmt.Println("=== Low-level (Session.BenchmarkInfo) ===")

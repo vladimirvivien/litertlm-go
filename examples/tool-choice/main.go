@@ -13,7 +13,7 @@ import (
 )
 
 type weatherArgs struct {
-	City string `json:"city" jsonschema:"description=City name,required"`
+	City string `json:"city" description:"City name"`
 }
 
 func main() {

@@ -22,6 +22,8 @@ func main() {
 	backend := flag.String("backend", "cpu", "inference backend (cpu | gpu | npu)")
 	dim := flag.Int("dim", 0, "optional Matryoshka truncated output dimension (0 = full model dimension)")
 	normalize := flag.Bool("normalize", true, "L2-normalize output embeddings")
+	insertSpecial := flag.Bool("insert-special-tokens", true, "insert BOS/EOS and modality marker tokens via WithInsertSpecialTokens")
+	minVisionTokens := flag.Int("min-vision-tokens", -1, "optional minimum vision tokens per image via WithMinVisionTokensPerImage (C API 1.2.0+; -1 = unset)")
 	overflow := flag.String("overflow", "chunk", "overflow strategy (chunk | truncate | error)")
 	imagePath := flag.String("image", "", "optional path to an image file to embed alongside query A")
 	textA := flag.String("a", "Go concurrency with goroutines and channels", "first text input")
@@ -82,11 +84,15 @@ func main() {
 	}
 
 	litertlm.SetMinLogLevel(litertlm.LogQuiet)
-	client, err := litertlm.NewEmbeddingClient(ctx,
+	clientOpts := []litertlm.Option{
 		litertlm.WithLib(resolvedLib),
 		litertlm.WithModel(resolvedModel),
 		litertlm.WithBackend(*backend),
-	)
+	}
+	if *minVisionTokens >= 0 {
+		clientOpts = append(clientOpts, litertlm.WithMinVisionTokensPerImage(*minVisionTokens))
+	}
+	client, err := litertlm.NewEmbeddingClient(ctx, clientOpts...)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "new embedding client: %v\n", err)
 		os.Exit(1)
@@ -95,6 +101,7 @@ func main() {
 
 	embedOpts := []litertlm.EmbeddingOption{
 		litertlm.WithNormalize(*normalize),
+		litertlm.WithInsertSpecialTokens(*insertSpecial),
 		litertlm.WithOverflowStrategy(strategy),
 	}
 	if *dim > 0 {
@@ -113,18 +120,31 @@ func main() {
 	fmt.Printf("cos(A, C) [unrelated]: %.4f\n", cosineSimilarity(vecs[0], vecs[2]))
 
 	if *imagePath != "" {
-		img, err := litertlm.ImageFromFile(*imagePath)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "read image: %v\n", err)
+		img, imgErr := litertlm.ImageFromFile(*imagePath)
+		if imgErr != nil {
+			fmt.Fprintf(os.Stderr, "read image: %v\n", imgErr)
 			os.Exit(1)
 		}
-		multiVec, err := client.EmbedMulti(ctx, []litertlm.Part{img, litertlm.Text(*textA)}, embedOpts...)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "embed multi: %v\n", err)
+		multiVec, multiErr := client.EmbedMulti(ctx, []litertlm.Part{img, litertlm.Text(*textA)}, embedOpts...)
+		if multiErr != nil {
+			fmt.Fprintf(os.Stderr, "embed multi: %v\n", multiErr)
 			os.Exit(1)
 		}
 		fmt.Printf("Image+text embedding dimension: %d (cos with A: %.4f)\n",
 			len(multiVec), cosineSimilarity(multiVec, vecs[0]))
+
+		if *textB != "" {
+			batchVecs, batchErr := client.EmbedMultiBatch(ctx, [][]litertlm.Part{
+				{img, litertlm.Text(*textA)},
+				{img, litertlm.Text(*textB)},
+			}, embedOpts...)
+			if batchErr != nil {
+				fmt.Fprintf(os.Stderr, "embed multi batch: %v\n", batchErr)
+				os.Exit(1)
+			}
+			fmt.Printf("EmbedMultiBatch count: %d (cos(img+A, img+B): %.4f)\n",
+				len(batchVecs), cosineSimilarity(batchVecs[0], batchVecs[1]))
+		}
 	}
 }
 

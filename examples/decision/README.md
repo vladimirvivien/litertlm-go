@@ -39,3 +39,4 @@ go run ./examples/decision \
 | `-shared` | `false` | Reuse a `Client` engine via `Client.Decide` instead of `NewDecisionClient` |
 | `-temp` | `0` | Softmax temperature (`> 0`); `0` uses the engine default |
 | `-text` | sample alert | Input text evaluated across all questions in a single request |
+| `-extra-text` | `""` | Optional second text segment; uses `DecideMulti` when set |

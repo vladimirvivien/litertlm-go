@@ -20,6 +20,7 @@ func main() {
 	shared := flag.Bool("shared", false, "share an Engine via Client.Decide instead of creating a standalone DecisionClient")
 	temp := flag.Float64("temp", 0, "optional softmax temperature (> 0); 0 uses the engine default")
 	text := flag.String("text", "Alert: primary database cluster is unreachable and checkout API is returning HTTP 503.", "shared text input to classify")
+	extraText := flag.String("extra-text", "", "optional second text segment (calls DecideMulti when set)")
 	flag.Parse()
 
 	ctx := context.Background()
@@ -98,7 +99,11 @@ func main() {
 			os.Exit(1)
 		}
 		defer func() { _ = client.Close() }()
-		answers, err = client.Decide(ctx, *text, questions, callOpts...)
+		if *extraText != "" {
+			answers, err = client.DecideMulti(ctx, []string{*text, *extraText}, questions, callOpts...)
+		} else {
+			answers, err = client.Decide(ctx, *text, questions, callOpts...)
+		}
 	} else {
 		dc, newErr := litertlm.NewDecisionClient(ctx, clientOpts...)
 		if newErr != nil {
@@ -106,7 +111,11 @@ func main() {
 			os.Exit(1)
 		}
 		defer func() { _ = dc.Close() }()
-		answers, err = dc.Decide(ctx, *text, questions, callOpts...)
+		if *extraText != "" {
+			answers, err = dc.DecideMulti(ctx, []string{*text, *extraText}, questions, callOpts...)
+		} else {
+			answers, err = dc.Decide(ctx, *text, questions, callOpts...)
+		}
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "decide: %v\n", err)

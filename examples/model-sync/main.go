@@ -59,6 +59,11 @@ func main() {
 				maj, minVer, pat, err)
 			return
 		}
+		if ce, ok := errors.AsType[*litertlm.CError](err); ok {
+			fmt.Fprintf(os.Stderr, "PlanModelSync CError op=%s code=%s (%d): %s\n",
+				ce.Op, ce.Code, int(ce.Code), ce.Message)
+			os.Exit(1)
+		}
 		fmt.Fprintf(os.Stderr, "PlanModelSync: %v\n", err)
 		os.Exit(1)
 	}
