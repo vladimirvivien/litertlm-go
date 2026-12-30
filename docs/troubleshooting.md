@@ -155,7 +155,11 @@ version-specific symbols fail with `ErrUnimplemented` when invoked
 against a build that does not export them.
 
 **Cause.** The LiteRT-LM library staged in `$LITERTLM_LIB` does not
-export the requested symbol or reports an earlier C API minor version. Features requiring `1.1+` include `WithSelectedSignatures` / `EngineSettings.SetSelectedSignatures`, `WithToolChoice` / `OptionalArgs.SetToolChoice`, `PlanModelSync` / `SyncModel` / `SyncModelCache`, and `WithDebuggerEnabled` / `EngineSettings.SetEnableDebugger`. Speculative decoding `Lenience != 0` also requires a runtime exporting `litert_lm_speculative_decoding_config_set_lenience`.
+export the requested symbol or reports an earlier C API minor version.
+
+- **C API `1.1+` (`v0.20.0+`):** `WithSelectedSignatures` / `EngineSettings.SetSelectedSignatures`, `WithToolChoice` / `OptionalArgs.SetToolChoice`, `PlanModelSync` / `SyncModel` / `SyncModelCache`, `WithDebuggerEnabled` / `EngineSettings.SetEnableDebugger`, and `WithGPUUseIRModel`.
+- **C API `1.2+` (`v0.21.0+`):** `WithBackend("")` engine-default backend selection, `WithHasPendingMessage`, `DecisionEngine` / `DecisionClient` / `Client.Decide`, `WithMinVisionTokensPerImage`, `WithHeadChunkedAttentionMiB`, and `WithKVCacheType`.
+- **Symbol-gated:** Speculative decoding `Lenience != 0` requires `litert_lm_speculative_decoding_config_set_lenience`; `WithAppleCoreAIComputeUnit` requires a runtime built with Apple CoreAI support.
 
 **Fix.** Match error handling with `errors.Is(err, litertlm.ErrUnimplemented)`, leave optional fields at their defaults (`Lenience: 0`), or stage a newer LiteRT-LM shared library release (minimum supported base is `v0.19.1` per [`LITERTLM-BUILD.md`](https://github.com/vladimirvivien/litertlm-go/blob/main/LITERTLM-BUILD.md)).
 
@@ -320,7 +324,27 @@ strings.ReplaceAll(arg, `<|"|>`, "")
 FAILED_PRECONDITION: tool_choice other than "auto" requires LLGuidance tool call constraints. Build with --define=LITERT_LM_FST_CONSTRAINTS_DISABLED=1 to enable them.
 ```
 
-**Cause.** Official upstream `v0.20.x` prebuilt `litert_lm_c_api-1.1.0.zip` binaries are compiled without `--define=LITERT_LM_FST_CONSTRAINTS_DISABLED=1`, so only `ToolChoiceAuto()` is enabled in the prebuilt runtime.
+**Cause.** Official upstream `v0.20.x` prebuilt `litert_lm_c_api-1.1.0.zip` binaries were compiled with the legacy FST provider instead of LLGuidance, so only `ToolChoiceAuto()` was enabled in those prebuilts. LiteRT-LM `v0.21.0` (`litert_lm_c_api-1.2.0.zip`) makes LLGuidance the default tool-calling constraint backend in prebuilt binaries.
 
-**Fix.** Use `ToolChoiceAuto()` with official prebuilt binaries, or compile LiteRT-LM from source per [`LITERTLM-BUILD.md`](https://github.com/vladimirvivien/litertlm-go/blob/main/LITERTLM-BUILD.md) with `--define=LITERT_LM_FST_CONSTRAINTS_DISABLED=1`.
+**Fix.** Upgrade to LiteRT-LM `v0.21.0+` (staged automatically by `litertlm.FetchLib`), use `ToolChoiceAuto()` on `v0.20.x` prebuilts, or compile `v0.20.x` from source per [`LITERTLM-BUILD.md`](https://github.com/vladimirvivien/litertlm-go/blob/main/LITERTLM-BUILD.md) with `--define=LITERT_LM_FST_CONSTRAINTS_DISABLED=1`.
+
+---
+
+## `ErrBusy` returned under concurrent load
+
+**Symptom.** Calls to `Client.Generate*`, `Chat.Send*`, `EmbeddingClient.Embed*`, or `DecisionClient.Decide*` return `litertlm.ErrBusy`.
+
+**Cause.** The client was opened with `WithMaxQueueDepth(n)` and the single active execution slot plus all `n` waiting queue slots are currently occupied (`n == 0` fails fast whenever any call is active).
+
+**Fix.** Retry with backoff, raise `WithMaxQueueDepth(n)` to match your target concurrency budget, or omit `WithMaxQueueDepth` if callers manage serialization externally. With `Chat`, keep conversations request-scoped and call `Close()` promptly. See [`examples/queue-limit/`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/queue-limit).
+
+---
+
+## `DecisionEngine` returns `ErrUnimplemented` on Linux Vulkan GPU
+
+**Symptom.** `DecisionClient.Decide` or `Client.Decide` fails on Linux Vulkan GPU (`gemma-4-*-gpu.litertlm`) with `*CError` wrapping `ErrUnimplemented` (`Decode for logits output not implemented for backend: GpuArtisan`).
+
+**Cause.** Upstream LiteRT-LM `v0.21.0` does not implement logits decode output on the Linux Vulkan `GpuArtisan` backend.
+
+**Fix.** Run `DecisionClient` on CPU (`WithBackend("cpu")`) or Windows WebGPU GPU (`WithBackend("gpu")`) until upstream adds `GpuArtisan` logits decode support. See [Decisions Guide](decisions.md#limits-and-behavior).
 

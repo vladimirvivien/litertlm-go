@@ -136,7 +136,7 @@ go run ./examples/semantic-search search -get-lib v0.21.0 -get-model litert-comm
 go run ./examples/decision -get-lib v0.21.0 -get-model litert-community/gemma3-1b-it-int4
 ```
 
-See [`examples/README.md`](./examples/README.md) for the complete index of 50 runnable examples.
+See [`examples/README.md`](./examples/README.md) for the complete index of 53 runnable examples.
 
 ### Multimodal Demo
 

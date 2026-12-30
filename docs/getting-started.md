@@ -2,7 +2,7 @@
 
 !!! tip "Prefer a guided walkthrough?"
 
-    Follow [Your First Local LLM App in 5 Minutes](tutorial-first-app.md) for a step-by-step tutorial with capability inspection and benchmarks, or jump straight to the [Examples Gallery](examples.md) to browse all 50 runnable CLI programs.
+    Follow [Your First Local LLM App in 5 Minutes](tutorial-first-app.md) for a step-by-step tutorial with capability inspection and benchmarks, or jump straight to the [Examples Gallery](examples.md) to browse all 53 runnable CLI programs.
 
 `litertlm-go` supports two setup workflows:
 1. **Fully Programmatic Setup (Recommended):** Automatically downloads and caches both the native C libraries and the model artifact in Go without manual setup steps.
@@ -78,6 +78,17 @@ func main() {
 ```bash
 go run main.go
 ```
+
+For lower-level library staging control (custom cache directory, custom HTTP client, progress logging, or CPU-only Windows staging that skips DXC), call `pkg/libfetch.Fetch` directly:
+
+| `libfetch` Option | Effect |
+|---|---|
+| `WithVersion(ver)` | Target LiteRT-LM release tag (defaults to `libfetch.DefaultVersion`, currently `v0.21.0`). |
+| `WithDir(dir)` | Override the local library staging directory. |
+| `WithPlatform(p)` | Override the normalized platform identifier (`linux_x86_64`, `linux_arm64`, `macos_arm64`, `macos_x86_64`, `windows_x86_64`, `windows_arm64`). |
+| `WithBackend(b)` | Pass `"cpu"` on Windows to skip staging DirectX Shader Compiler (`dxcompiler.dll`, `dxil.dll`). |
+| `WithHTTPClient(c)` | Supply a custom `*http.Client` for downloads. |
+| `WithLogf(fn)` | Receive download and extraction progress log lines. |
 
 ---
 
@@ -218,7 +229,7 @@ See [`examples/capabilities/`](https://github.com/vladimirvivien/litertlm-go/tre
 ## Next Steps
 
 * **Hands-on walkthroughs** → [Tutorials Overview](tutorials.md)
-* **All 50 runnable examples** → [Examples Gallery](examples.md)
+* **All 53 runnable examples** → [Examples Gallery](examples.md)
 * **Client options & configuration** → [Client Guide](client.md)
 * **Multi-turn chat & conversations** → [Chat Guide](chat.md)
 * **Automated tool and function calling** → [Tools Guide](tools.md)
@@ -227,4 +238,5 @@ See [`examples/capabilities/`](https://github.com/vladimirvivien/litertlm-go/tre
 * **Structured JSON decoding** → [Structured Output Guide](structured-output.md)
 * **Model scaling and memory sizing** → [Supported Models](models.md)
 * **Low-level C-API control** → [Low-Level API](low-level.md)
+* **Testing & validation battery** → [Testing Battery](testing.md)
 * **Common runtime issues** → [Troubleshooting](troubleshooting.md)

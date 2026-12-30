@@ -1,10 +1,10 @@
 # Examples Gallery
 
-`litertlm-go` ships with **50 self-contained runnable Go programs** under `examples/`, covering every API surface from one-line prompt generation to low-level KV-cache checkpoints, differential model sync, experimental decision scoring, and semantic search. Browse by capability below to find working code you can run immediately on Linux, macOS, or Windows.
+`litertlm-go` ships with **53 self-contained runnable Go programs** under `examples/`, covering every API surface from one-line prompt generation to low-level KV-cache checkpoints, differential model sync, experimental decision scoring, and semantic search. Browse by capability below to find working code you can run immediately on Linux, macOS, or Windows.
 
 ## How to Run Any Example
 
-Every example accepts the same discovery flags so you can switch seamlessly between automatic downloads and local paths on disk:
+Every example accepts the same discovery flags so you can switch directly between automatic downloads and local paths on disk:
 
 === "Automated Download"
 
@@ -65,13 +65,15 @@ Maintain conversational state across turns, seed transcripts on startup, inspect
 | [`bot`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/bot) | Persistent REPL chatbot with slash commands, `MEM.log` compaction, and image/audio attachments | `go run ./examples/bot -get-lib v0.21.0 -get-model litert-community/gemma-4-E2B-it` |
 | [`clone`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/clone) | O(1) conversation branching from prefilled state via `Chat.Clone` | `go run ./examples/clone -get-lib v0.21.0 -get-model litert-community/gemma3-1b-it-int4` |
 | [`token-count`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/token-count) | Track live KV-cache usage across turns with `Chat.TokenCount` | `go run ./examples/token-count -get-lib v0.21.0 -get-model litert-community/gemma3-1b-it-int4` |
-| [`template-inspector`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/template-inspector) | Render raw chat prompt prefaces with `Chat.Conversation().RenderPreface()` | `go run ./examples/template-inspector -get-lib v0.21.0 -get-model litert-community/gemma3-1b-it-int4` |
+| [`template-inspector`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/template-inspector) | Render raw chat prompt prefaces with `Chat.Conversation().RenderPreface()` and `WithPromptTemplate` | `go run ./examples/template-inspector -get-lib v0.21.0 -get-model litert-community/gemma3-1b-it-int4` |
+| [`pending-message`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/pending-message) | Prefill-only turn batching (`WithHasPendingMessage`), `FinishReason`, and `ExecutorStats` (`1.2+`) | `go run ./examples/pending-message -get-lib v0.21.0 -get-model litert-community/gemma3-1b-it-int4` |
+| [`queue-limit`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/queue-limit) | Bounded concurrency and `ErrBusy` backpressure via `WithMaxQueueDepth` | `go run ./examples/queue-limit -get-lib v0.21.0 -get-model litert-community/gemma3-1b-it-int4` |
 
 ---
 
-## Multimodal Vision & Audio
+## Multimodal Vision, Video & Audio
 
-Combine text, image, and audio `Part` slices across one-shot generation, streaming replies, and typed struct extraction.
+Combine text, image, video-frame, and audio `Part` slices across one-shot generation, streaming replies, and typed struct extraction.
 
 | Example | API Surface Demonstrated | Run It |
 |---|---|---|
@@ -83,9 +85,9 @@ Combine text, image, and audio `Part` slices across one-shot generation, streami
 
 ---
 
-## Embeddings & Semantic Search
+## Embeddings, Search & Decisions
 
-Build local retrieval indexes and zero-shot classifiers powered by multimodal `EmbeddingClient` vectors.
+Build local retrieval indexes, zero-shot classifiers, and experimental calibrated-probability decision pipelines.
 
 | Example | API Surface Demonstrated | Run It |
 |---|---|---|
@@ -102,6 +104,7 @@ Connect local models to Go functions, tune failure recovery, enforce per-turn `T
 | Example | API Surface Demonstrated | Run It |
 |---|---|---|
 | [`autotool`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/autotool) | Typed Go function registration with `RegisterTool` and automatic dispatch loop | `go run ./examples/autotool -get-lib v0.21.0 -get-model litert-community/gemma3-1b-it-int4` |
+| [`tool-observer`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/tool-observer) | Standalone `NewTool`, `WithToolObserver`, parallel `WithMaxConcurrentTools`, and `WithReturnToolRequests` | `go run ./examples/tool-observer -get-lib v0.21.0 -get-model litert-community/gemma3-1b-it-int4` |
 | [`conversation`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/conversation) | Manual tool loop control using `NewRawTool`, `Reply.ToolCalls`, and `Chat.SendToolResult` | `go run ./examples/conversation -get-lib v0.21.0 -get-model litert-community/gemma3-1b-it-int4` |
 | [`tool-policy`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/tool-policy) | Compare `ToolPolicyReturnOnError` vs `ToolPolicyInformOnError` handler failures | `go run ./examples/tool-policy -get-lib v0.21.0 -get-model litert-community/gemma3-1b-it-int4 -policy inform` |
 | [`tool-choice`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/tool-choice) | Enforce `ToolChoiceFunction`, `ToolChoiceAllowedTools`, and `ToolChoiceNone` (`1.1+`) | `go run ./examples/tool-choice -get-lib v0.21.0 -get-model litert-community/gemma3-1b-it-int4` |

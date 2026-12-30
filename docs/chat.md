@@ -187,7 +187,7 @@ reply, err := chat.Send(ctx, "Compare merge sort and quicksort.",
 )
 ```
 
-`WithHasPendingMessage(true)` prefills a `Chat` turn into the KV cache without running decoding on C API `1.2.0+`, returning `FinishReasonAppended` so a subsequent `Send` sees the appended history. One-shot `Client.Generate*` and `GenerateData*` reject this option with `ErrInvalidArgument`.
+`WithHasPendingMessage(true)` prefills a `Chat` turn into the KV cache without running decoding on C API `1.2.0+`, returning `FinishReasonAppended` so a subsequent `Send` sees the appended history. One-shot `Client.Generate*` and `GenerateData*` reject this option with `ErrInvalidArgument`. See [`examples/pending-message/`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/pending-message).
 
 See [`examples/thinking/`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/thinking).
 
@@ -368,7 +368,7 @@ if b != nil {
 ## See also
 
 - [Tutorial: Tool-Calling Agents & KV-Cache Branching](tutorial-tools-branching.md) — build multi-hop agents and fork conversations with `Chat.Clone`.
-- [Examples Gallery](examples.md) — all 50 runnable repository examples.
+- [Examples Gallery](examples.md) — all 53 runnable repository examples.
 - [Tools guide](tools.md) — full reference for `RawTool`,
   `ManagedTool`, `RegisterTool`, schema reflection, the dispatch
   loop, `WithMaxToolHops`, `WithToolChoice`, and `ToolPolicy`.
@@ -386,6 +386,10 @@ if b != nil {
   — OpenAI-compatible `ToolChoice` policies (C API `1.1+`).
 - [`examples/autotool/`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/autotool)
   — typed tool registration with auto-dispatch.
+- [`examples/tool-observer/`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/tool-observer)
+  — standalone `NewTool`, `WithToolObserver`, and parallel tool dispatch.
+- [`examples/pending-message/`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/pending-message)
+  — prefill-only turn batching with `WithHasPendingMessage` (`C API 1.2+`).
 - [`examples/conversation/`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/conversation)
   — manual dispatch with `NewRawTool` + `SendToolResult`.
 - [Structured output](structured-output.md) — when you want

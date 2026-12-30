@@ -24,7 +24,7 @@ hide:
 
 [Get Started in 5 Minutes](getting-started.md){ .md-button .lrt-btn-primary }
 [Follow a Tutorial](tutorials.md){ .md-button .lrt-btn-secondary }
-[Browse 50 Examples](examples.md){ .md-button }
+[Browse 53 Examples](examples.md){ .md-button }
 
 </div>
 

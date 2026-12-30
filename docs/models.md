@@ -15,9 +15,11 @@ The test battery ([`pkg/litertlm/model_matrix_test.go`](https://github.com/vladi
 | **MedGemma 2** | `gemma4` | E4B (`medgemma-2-e4b-it`, gated HF repo) | ✅ (text, medical images, audio) | — |
 | **Gemma 2** | `gemma2` | 2B, 9B, 27B | ✅ | ✅ |
 | **Qwen 2.5 / Qwen 3** | `qwen3`, `generic` | 0.5B, 1.5B, 3B, 7B, 14B, 32B | ✅ | ✅ (Single-turn) |
+| **Qwen 4** | `qwen4`, `generic` | 35B-A3B (`v0.21.0+`, vision/video) | ✅ | ✅ |
 | **Llama 3 / 3.1 / 3.2** | `generic` | 1B, 3B, 8B | ✅ | ✅ |
 | **Phi-3.5 / Phi-4** | `generic` | 3.8B, 14B | ✅ | ✅ |
 | **SmolLM / SmolLM2** | `generic` | 135M, 360M, 1.7B | ✅ | ✅ |
+| **MNN-Pocket** | `generic` | 0.3B (`MNN-Pocket-0.3B_int8_ekv2048`, CI micro-model) | ✅ | — |
 
 ### Embedding Models (`ModelTypeEmbedding`)
 
@@ -28,6 +30,7 @@ Standalone embedding artifacts use `litertlm.NewEmbeddingClient` to generate den
 | `litert-community/embeddinggemma-2-text-270m-litert-lm` | Text | 768 | ~165 MB |
 | `litert-community/embeddinggemma-2-text-vision-440m-litert-lm` | Text, Vision | 768 | ~388 MB |
 | `litert-community/embeddinggemma-2-740m-litert-lm` | Text, Vision, Audio | 768 | ~485 MB |
+| `litert-community/embeddinggemma-biomed-740m-litert-lm` | Clinical Text, Medical Images, Single-Cell (`v0.21.0+`) | 768 | ~485 MB |
 
 See the [Embeddings Guide](embeddings.md) and [Tutorial: Local Multimodal Semantic Search & Zero-Shot Classification](tutorial-semantic-search.md) for runnable workflows.
 
@@ -46,7 +49,7 @@ Model memory consumption during inference consists of two primary components:
 | **Small / Edge (1B – 4B)** | Gemma 3 1B/4B<br>Gemma 4 E2B/E4B<br>SmolLM 1.7B | `int4`<br>`int8` | 0.8 GB – 2.5 GB<br>1.5 GB – 4.5 GB | 2 GB<br>4 GB | 2 GB – 4 GB | 2,048 – 4,096 |
 | **Mid Tier (7B – 9B)** | Gemma 2 9B<br>Llama 3.1 8B<br>Mistral 7B | `int4`<br>`int8` | 4.0 GB – 5.5 GB<br>7.5 GB – 9.5 GB | 6 GB<br>10 GB | 6 GB – 10 GB | 4,096 – 8,192 |
 | **Large Tier (12B – 14B)** | Gemma 3 12B<br>Qwen 2.5 14B<br>Phi-4 14B | `int4`<br>`int8` | 6.5 GB – 8.5 GB<br>12.0 GB – 15.0 GB | 10 GB<br>16 GB | 10 GB – 16 GB | 4,096 – 8,192 |
-| **Scale Tier (26B – 31B)** | Gemma 2 27B<br>Gemma 3 27B<br>Qwen 2.5 32B | `int4`<br>`int8` | 14.0 GB – 18.0 GB<br>26.0 GB – 34.0 GB | 20 GB<br>36 GB | 18 GB – 36 GB | 4,096 – 16,384 |
+| **Scale Tier (26B – 35B)** | Gemma 4 26B-A4B (GPU)<br>Gemma 2/3 27B<br>Qwen 2.5 32B / Qwen 4 35B-A3B | `int4`<br>`int8` | 14.0 GB – 18.0 GB<br>26.0 GB – 34.0 GB | 20 GB<br>36 GB | 18 GB – 36 GB | 4,096 – 16,384 |
 
 ---
 
@@ -169,13 +172,26 @@ Supported identifier formats:
 * **Full Repo + File:** `hf:google/gemma-3-1b-it:model.litertlm`
 * **Direct HTTPS URL:** `https://huggingface.co/litert-community/gemma3-1b-it-int4/resolve/main/gemma3-1b-it-int4.litertlm`
 
+When calling `pkg/modelfetch.Fetch` directly for finer download control, the package exports these options:
+
+| `modelfetch` Option | Effect |
+|---|---|
+| `WithDir(dir)` / `WithFilename(name)` | Override the local cache directory or output filename. |
+| `WithAuthToken(token)` | Explicit bearer token for gated Hugging Face repos (falls back to `$HF_TOKEN` / `$HUGGING_FACE_HUB_TOKEN`). |
+| `WithGPU()` / `WithCPU()` / `WithVariant(v)` | Select hardware-specific `.litertlm` filename variants (for example `-gpu.litertlm`). |
+| `WithSHA256(hex)` | Verify downloaded artifact digest against an expected SHA-256 checksum. |
+| `WithSkipIfExists(on)` | Reuse an existing complete local file without re-downloading. |
+| `WithProgress(fn)` | Receive streaming byte progress callbacks. |
+| `WithHTTPClient(c)` / `WithTimeout(d)` | Customize HTTP transport or request timeout. |
+
 ### Differential Model Sync (`C API 1.1+`)
 
-On runtimes supporting LiteRT-LM C API `1.1.0+`, `PlanModelSync`, `SyncModel`, and `SyncModelCache` compare an existing local `.litertlm` container against a remote `RangeFetcher` (such as `modelfetch.NewHTTPRangeFetcher`) and download only modified sections:
+On runtimes supporting LiteRT-LM C API `1.1.0+`, `PlanModelSync`, `SyncModel`, and `SyncModelCache` compare an existing local `.litertlm` container against a remote `RangeFetcher` (such as `modelfetch.NewHTTPRangeFetcher`) and download only modified sections. Pass `litertlm.WithModelSyncLib(dir)` when the LiteRT-LM shared library has not been loaded yet (empty falls back to `$LITERTLM_LIB`), and `litertlm.WithFullDownloadThreshold(ratio)` to cap the byte ratio above which a full download replaces section patching:
 
 ```go
 fetcher := modelfetch.NewHTTPRangeFetcher(http.DefaultClient, "litert-community/gemma3-1b-it-int4")
 plan, err := litertlm.PlanModelSync(ctx, localPath, fetcher,
+	litertlm.WithModelSyncLib(libDir),
 	litertlm.WithFullDownloadThreshold(0.80),
 )
 if err != nil {

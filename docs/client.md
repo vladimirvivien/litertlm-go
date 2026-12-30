@@ -39,7 +39,7 @@ Use functional options to specify environment and inference engine settings.
 | `WithVisionBackend(b)`  | Optional extra backend for vision inputs. Pass `"auto"` (case-insensitive) to resolve from model capabilities at open time, or `""` to disable explicitly (overriding `WithAutoModalities`). |
 | `WithAudioBackend(b)`   | Optional extra backend for audio inputs. Pass `"auto"` (case-insensitive) to resolve from model capabilities at open time, or `""` to disable explicitly (overriding `WithAutoModalities`). |
 | `WithAutoModalities()`  | Enable vision/audio input modalities advertised by the `.litertlm` bundle without overriding explicit `WithVisionBackend` / `WithAudioBackend` options. Requires a file path model source (rejected with `ErrInvalidArgument` when combined with `WithModelFD`). |
-| `WithMaxQueueDepth(n)`  | Cap waiting inference calls behind the active execution slot (`0` = fail fast with `ErrBusy`, `> 0` = 1 active + `n` waiting, `< 0` = `ErrInvalidArgument`). Unset preserves unbounded access. With `Chat`, keep lifetimes request-scoped and call `Close()` promptly. |
+| `WithMaxQueueDepth(n)`  | Cap waiting inference calls behind the active execution slot (`0` = fail fast with `ErrBusy`, `> 0` = 1 active + `n` waiting, `< 0` = `ErrInvalidArgument`). Unset preserves unbounded access. With `Chat`, keep lifetimes request-scoped and call `Close()` promptly. See [`examples/queue-limit/`](https://github.com/vladimirvivien/litertlm-go/tree/main/examples/queue-limit). |
 
 ### Engine settings
 
@@ -210,10 +210,7 @@ For log-probability candidate scoring or per-token scores and lengths, use `Sess
 
 ## Multimodal inputs
 
-When the model supports vision or audio (and `WithVisionBackend` /
-`WithAudioBackend` are set), use the `*Multi` methods. They take a
-`[]litertlm.Part` instead of a string prompt; everything else (opts,
-streaming, cancellation, response shape) is identical.
+When the model supports vision or audio (configured via `WithAutoModalities()`, `WithVisionBackend`, or `WithAudioBackend`), use the `*Multi` methods. They take a `[]litertlm.Part` instead of a string prompt; everything else (opts, streaming, cancellation, response shape) is identical. `VideoFrames` is supported on generative `Client.GenerateMulti*` and `Chat.SendMulti*` calls (and rejected with `ErrInvalidArgument` on `EmbeddingClient`).
 
 | Method                       | Returns                       |
 |------------------------------|-------------------------------|
@@ -253,7 +250,7 @@ text, err := client.GenerateMulti(ctx, []litertlm.Part{
 ## See also
 
 - [Tutorial: Your First Local LLM App in 5 Minutes](tutorial-first-app.md) — walkthrough of `FetchLib`, `FetchModel`, streaming, and benchmarks.
-- [Examples Gallery](examples.md) — all 50 runnable repository examples.
+- [Examples Gallery](examples.md) — all 53 runnable repository examples.
 - [Chat](chat.md) — multi-turn with system prompts and tools.
 - [Embeddings](embeddings.md) — standalone text, multimodal, and batch embeddings.
 - [Structured output](structured-output.md) — `GenerateData[T]` and `GenerateDataMulti[T]`.
