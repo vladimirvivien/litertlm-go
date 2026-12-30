@@ -12,9 +12,9 @@ Runnable helper scripts live under [`scripts/test-battery/`](https://github.com/
 | :--- | :--- | :--- | :--- | :--- |
 | **Tier 0** | Go hygiene, unit tests, `-race -short`, ARM64 cross-compiles | None | N/A | `.github/workflows/ci.yml` (`build`, `cross-compile`) |
 | **Tier 1** | Multi-OS live E2E (`ubuntu-latest`, `macos-latest`, `windows-latest`) | `MNN-Pocket-0.3B_int8_ekv2048.litertlm` (305 MB) + `embeddinggemma-2-text-270m.litertlm` (157 MB) | CPU (`v0.21.0`) | `.github/workflows/ci.yml` (`integration`) via `internal/cifetch` |
-| **Tier 2** | C API `1.0.0` backward-compatibility regression | Any local LLM + optional embedding model | CPU (`v0.19.1`) | `scripts/test-battery/run-windows-gpu.ps1 -LegacyLibDir ...` |
-| **Tier 3** | Local multi-model matrix & `v0.9.x` feature suite | 6–11 models (275 MB – 6.24 GB) + multimodal embedding (370 MB) | Windows GPU (WebGPU + DXC) & Linux/WSL2 CPU | `run-windows-gpu.ps1`, `run-linux-cpu.sh` |
-| **Tier 4** | Ephemeral cloud GPU largest-model matrix & benchmarks | `gemma-4-E4B-it-gpu` (3.2 GB), `gemma-4-12B-it-gpu` (6.1 GB), `gemma-4-26B-A4B-it-gpu` (15.9 GB) | Linux NVIDIA L4 GPU (Vulkan, 24 GB VRAM) | `run-gcp-l4.ps1`, `gcp-l4-setup.sh`, `gcp-l4-run.sh` |
+| **Tier 2** | C API `1.0.0` backward-compatibility regression | Any local LLM + optional embedding model | CPU (`v0.19.1`) | `run-local.star --var legacy_lib_dir=...` |
+| **Tier 3** | Local multi-model matrix & `v0.9.x` feature suite | 6–11 models (275 MB – 6.24 GB) + multimodal embedding (370 MB) | Windows GPU (WebGPU + DXC) & Linux/WSL2 CPU | `run-local.star` |
+| **Tier 4** | Ephemeral cloud GPU largest-model matrix & benchmarks | `gemma-4-E4B-it-gpu` (3.2 GB), `gemma-4-12B-it-gpu` (6.1 GB), `gemma-4-26B-A4B-it-gpu` (15.9 GB) | Linux NVIDIA L4 GPU (Vulkan, 24 GB VRAM) | `run-gcp-gpu.star`, `gcp-gpu-setup.star`, `gcp-gpu-run.star` |
 
 ---
 
@@ -57,10 +57,12 @@ Run the same checks enforced by `.github/workflows/ci.yml`:
     done
     ```
 
-=== "Windows PowerShell"
+=== "Starkite (`kite`)"
 
-    ```powershell
-    .\scripts\test-battery\run-windows-gpu.ps1 -RunHygiene
+    ```bash
+    kite run ./scripts/test-battery/run-local.star \
+      --sandbox-enabled=false --env-inherit --timeout 600 \
+      --var hygiene=true --var short=true --var cross_compile=true
     ```
 
 ---
@@ -109,7 +111,7 @@ Replicate the CI job locally:
 Verify that C API `1.2.0` and `1.1.0` constructors and setters return `*CError` wrapping `ErrUnimplemented` without panicking on a `v0.19.1` runtime:
 
 ```powershell
-# PowerShell (or pass -LegacyLibDir to run-windows-gpu.ps1)
+# PowerShell (or pass --var legacy_lib_dir=... to run-local.star)
 $Env:LLVM_PROFILE_FILE = "NUL"
 $Env:LITERTLM_TEST_LIB = "$Env:LOCALAPPDATA\litertlm-go\lib\v0.19.1\windows_x86_64"
 $Env:LITERTLM_TEST_MODEL = "$Env:USERPROFILE\models\gemma3-1b-it-int4.litertlm"
@@ -149,24 +151,27 @@ When downloading large files from Hugging Face with `curl`, pass `--http1.1 --re
 Stage `v0.21.0` (`litert-lm.dll`, `dxcompiler.dll`, `dxil.dll`) using `litertlm.FetchLib` or per [`LITERTLM-BUILD-WINDOWS.md`](https://github.com/vladimirvivien/litertlm-go/blob/main/LITERTLM-BUILD-WINDOWS.md), then run:
 
 ```powershell
-.\scripts\test-battery\run-windows-gpu.ps1 `
-    -LibDir "$Env:LOCALAPPDATA\litertlm-go\lib\v0.21.0\windows_x86_64" `
-    -ModelsDir "$Env:USERPROFILE\models" `
-    -FeatureModel "$Env:USERPROFILE\models\gemma-4-E4B-it.litertlm" `
-    -EmbedModel "$Env:LOCALAPPDATA\litertlm-go\models\embeddinggemma-2-text-vision-440m.litertlm" `
-    -LegacyLibDir "$Env:LOCALAPPDATA\litertlm-go\lib\v0.19.1\windows_x86_64"
+kite run ./scripts/test-battery/run-local.star `
+    --sandbox-enabled=false --env-inherit --timeout 2400 `
+    --var lib_dir="$Env:LOCALAPPDATA\litertlm-go\lib\v0.21.0\windows_x86_64" `
+    --var models_dir="$Env:USERPROFILE\models" `
+    --var feature_model="$Env:USERPROFILE\models\gemma-4-E4B-it.litertlm" `
+    --var embed_model="$Env:LOCALAPPDATA\litertlm-go\models\embeddinggemma-2-text-vision-440m.litertlm" `
+    --var legacy_lib_dir="$Env:LOCALAPPDATA\litertlm-go\lib\v0.19.1\windows_x86_64" `
+    --var backend=gpu
 ```
 
 ### Linux / WSL2 `amd64` CPU
 
-On WSL2, keep `.litertlm` files and the temporary repository copy on the native ext4 filesystem (`$HOME/models`, `/tmp`) rather than `/mnt/c` to avoid 9P I/O bottlenecks, and ensure `.sh` scripts use LF line endings (`.gitattributes` enforces `*.sh text eol=lf`).
+On WSL2, keep `.litertlm` files and the temporary repository copy on the native ext4 filesystem (`$HOME/models`, `/tmp`) rather than `/mnt/c` to avoid 9P I/O bottlenecks.
 
 ```bash
-export LITERTLM_TEST_LIB="$HOME/.cache/litertlm-go/lib/v0.21.0/linux_x86_64"
-export LITERTLM_TEST_MODELS_DIR="$HOME/models"
-export LITERTLM_TEST_MODEL="$HOME/models/gemma-4-E2B-it.litertlm"
-export LITERTLM_TEST_BACKEND=cpu
-bash ./scripts/test-battery/run-linux-cpu.sh
+kite run ./scripts/test-battery/run-local.star \
+  --sandbox-enabled=false --env-inherit --timeout 1800 \
+  --var lib_dir="$HOME/.cache/litertlm-go/lib/v0.21.0/linux_x86_64" \
+  --var models_dir="$HOME/models" \
+  --var feature_model="$HOME/models/gemma-4-E2B-it.litertlm" \
+  --var backend=cpu
 ```
 
 ### Expected Skips & Backend Notes
@@ -184,21 +189,24 @@ bash ./scripts/test-battery/run-linux-cpu.sh
 
 Use a `g2-standard-8` VM (1× NVIDIA L4, 24 GB VRAM, 8 vCPUs, **32 GB host RAM**) with a **120 GB** boot disk (`ubuntu-accelerator-2404-amd64-with-nvidia-580`). Avoid `g2-standard-4` (16 GB host RAM) when testing `gemma-4-26B-A4B-it-gpu.litertlm` (15.88 GB), which needs additional host RAM during deserialization.
 
-Spot provisioning (`--provisioning-model=SPOT --instance-termination-action=DELETE`) avoids common on-demand stockouts; `run-gcp-l4.ps1` tries Spot across multiple zones first and falls back to standard on-demand unless `-SpotOnly` is set.
+Spot provisioning (`--provisioning-model=SPOT --instance-termination-action=DELETE`) avoids common on-demand stockouts; `run-gcp-gpu.star` tries Spot across multiple zones first and falls back to standard on-demand unless `--var spot_only=true` is set (or `--var standard_only=true` to request on-demand directly).
 
-### Automated Run (PowerShell + `gcloud`)
+### Automated Run (Starkite + `gcloud`)
 
-```powershell
-.\scripts\test-battery\run-gcp-l4.ps1 -Project my-gcp-project
+```bash
+kite run ./scripts/test-battery/run-gcp-gpu.star \
+  --sandbox-enabled=false --env-inherit --timeout 4800 \
+  --var project=my-gcp-project
 ```
 
-Optional flags:
+Optional variables:
 
-- `-SpotOnly`: fail rather than falling back to on-demand instances.
-- `-RunDecisionProbe`: also run `TestLive_V093_DecisionEngine` on E4B and 12B GPU (expected to return `ErrUnimplemented` on `v0.21.0` Linux `GpuArtisan`; see baseline notes below).
-- `-Zones us-east1-c,us-central1-a`: override the multi-zone search order.
+- `--var spot_only=true`: fail rather than falling back to on-demand instances.
+- `--var standard_only=true`: skip Spot and provision on-demand capacity directly.
+- `--var run_decision_probe=true`: also run `TestLive_V093_DecisionEngine` on E4B and 12B GPU (expected to return `ErrUnimplemented` on `v0.21.0` Linux `GpuArtisan`; see baseline notes below).
+- `--var dry_run=true`: print resolved provisioning, upload, setup, run, and delete commands without creating GCP resources.
 
-The script wraps the entire lifecycle in `try { ... } finally { ... }`, unconditionally deletes the VM on exit, and prints both `gcloud compute instances list` and `gcloud compute disks list` to confirm zero leftover resources.
+On every exit path, `run-gcp-gpu.star` retries VM deletion up to 3 times, checks for and deletes any orphaned boot disk, prints `gcloud compute instances list` and `gcloud compute disks list` to confirm removal, and removes the temporary archive. On Windows, it invokes `lib/gcloud.py` directly via Cloud SDK's Python interpreter to avoid `cmd.exe` quoting issues.
 
 ### Manual Replication Steps
 
@@ -211,19 +219,20 @@ The script wraps the entire lifecycle in `try { ... } finally { ... }`, uncondit
      --maintenance-policy=TERMINATE \
      --image-family=ubuntu-accelerator-2404-amd64-with-nvidia-580 \
      --image-project=ubuntu-os-accelerator-images \
-     --boot-disk-size=120GB
+     --boot-disk-size=120GB \
+     --boot-disk-auto-delete
    ```
-2. **Upload repository archive and scripts** (on Windows, use bare relative remote filenames with `gcloud compute scp` for `pscp.exe` compatibility):
+2. **Upload repository archive and Starkite scripts** (on Windows, use bare relative remote filenames with `gcloud compute scp` for `pscp.exe` compatibility):
    ```bash
    tar -czf litertlm-repo.tar.gz --exclude=.jj --exclude=.git .
    gcloud compute scp --zone=us-east1-c --project=my-gcp-project \
-     litertlm-repo.tar.gz scripts/test-battery/gcp-l4-setup.sh scripts/test-battery/gcp-l4-run.sh \
+     litertlm-repo.tar.gz scripts/test-battery/gcp-gpu-setup.star scripts/test-battery/gcp-gpu-run.star \
      litertlm-test-gpu:
    ```
-3. **Bootstrap Go 1.26.2, `libnvidia-gl-580-server`, LunarG Vulkan 1.4, and `nvidia-drm modeset=1`** (script stages under `$HOME/l4-test` — never `/tmp` — and reboots):
+3. **Install Starkite and bootstrap Go 1.26.2, `libnvidia-gl-580-server`, LunarG Vulkan 1.4, and `nvidia-drm modeset=1`** (script stages under `$HOME/l4-test` — never `/tmp` — and reboots):
    ```bash
    gcloud compute ssh litertlm-test-gpu --zone=us-east1-c --project=my-gcp-project \
-     --command="chmod +x gcp-l4-setup.sh gcp-l4-run.sh && ./gcp-l4-setup.sh"
+     --command="mkdir -p \$HOME/.local/bin && curl -fSL -o \$HOME/.local/bin/kite https://github.com/project-starkite/starkite/releases/latest/download/kite-linux-amd64 && chmod +x \$HOME/.local/bin/kite && \$HOME/.local/bin/kite run ./gcp-gpu-setup.star --sandbox-enabled=false --env-inherit --timeout 900"
    ```
    Wait ~45s for reboot, then confirm `nvidia-smi` responds. Key setup details:
    - Install `libnvidia-gl-580-server` (not the non-server desktop package).
@@ -232,7 +241,7 @@ The script wraps the entire lifecycle in `try { ... } finally { ... }`, uncondit
 4. **Download `v0.21.0` + large Gemma 4 GPU models and run tests/benchmarks:**
    ```bash
    gcloud compute ssh litertlm-test-gpu --zone=us-east1-c --project=my-gcp-project \
-     --command="./gcp-l4-run.sh"
+     --command="\$HOME/.local/bin/kite run ./gcp-gpu-run.star --sandbox-enabled=false --env-inherit --timeout 3600"
    ```
    Models tested (all public and ungated, verified with byte-size checks):
    - `gemma-4-E4B-it-gpu.litertlm` (`litert-community/gemma-4-E4B-it-litert-lm`, `> 3.0 GB`)
